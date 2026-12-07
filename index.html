@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Polyglot</title>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Polyglot</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#6a45e6">
 <style>
 :root{--bg:#f3f6fa;--page:#fff;--ink:#182544;--mute:#5d6882;--line:#d5dce8;--mark:#ffe45c;--ok:#1f8a55;--sel:#2f5fe0}
 @media(prefers-color-scheme:dark){:root{--bg:#121828;--page:#1b2338;--ink:#e8ecf6;--mute:#a1abc4;--line:#323d5a;--mark:#d9b400;--ok:#4cc78a;--sel:#6e93ff;color-scheme:dark}}
@@ -98,7 +98,7 @@ const key=w=>V.book+'|'+w.toLowerCase();
 const who=()=>S.own?S.me:'gemeinsam';
 const srs=c=>c.srs[who()]||{rep:0,int:0,ef:2.5,due:0,t:0};
 const btn=(a,label,v='',on)=>`<button data-a="${a}" data-v="${esc(v)}" class="${on?'on':''}">${label}</button>`;
-const mark=(s,w)=>s.split(/(\p{L}+)/u).map(p=>p.toLowerCase()===w.toLowerCase()?'<mark>'+esc(p)+'</mark>':esc(p)).join('');
+const mark=(s,w)=>/\s/.test(w)?esc(s.replace(/\s+/g,' ')).replace(esc(w),m=>'<mark>'+m+'</mark>'):s.split(/(\p{L}+)/u).map(p=>p.toLowerCase()===w.toLowerCase()?'<mark>'+esc(p)+'</mark>':esc(p)).join('');
 function say(t,rate=.95){if(!window.speechSynthesis)return alert('Sprachausgabe wird hier nicht unterstützt.');speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=book().lang;u.rate=rate;speechSynthesis.speak(u)}
 const speakUI=t=>`<p>${btn('say','Anhören',t)} ${btn('slow','Langsam',t)} ${btn('rec','Nachsprechen',t)} ${btn('de','🇩🇪 Auf Deutsch',t)}</p><div class="res"></div>`;
 function score(target,said){const a=norm(target),b=norm(said);
@@ -123,19 +123,19 @@ function render(){
  $('#tabs').innerHTML=btn('tab','📚 Lernen','lib',area==='lib')+btn('tab','🃏 Vokabeln','voc',area==='voc')+btn('tab','➕ Import','imp',area==='imp')+btn('tab','👤 Konto','acc',area==='acc');
  let h='';
  if(V.tab==='lib')h=!S.books.length?`<div class="box"><h2>Noch keine Bücher</h2><p>Importiere ein PDF oder einen Text.</p>${btn('tab','Buch hinzufügen','imp')}</div>`:S.books.map(b=>`<div class="box"><h2>${esc(b.title)}</h2><small>${b.lang}, ${b.ch.length} Kapitel</small><p>${btn('open','Lesen',b.id)}</p></div>`).join('');
- else if(V.tab==='imp')h=`<div class="box"><h2>Buch hinzufügen</h2><p><input id="t" class="wide" placeholder="Titel"></p><p><select id="l"><option value="es-ES">Spanisch<option value="en-GB">Englisch<option value="fr-FR">Französisch<option value="it-IT">Italienisch<option value="pt-PT">Portugiesisch</select> <input type="file" id="f" accept=".txt,.pdf"></p><p>PDF: von Seite <input id="von" type="number" min="1" value="1" size="4"> bis <input id="bis" type="number" min="1" placeholder="Ende" size="4"> ${btn('read','Seiten neu auslesen')}</p><p><select id="split"><option value="auto">Kapitel automatisch erkennen<option value="page">Jede PDF-Seite ein Kapitel<option value="one">Alles als ein Kapitel</select></p><p id="stat"></p><textarea id="x" rows="8" placeholder="Text einfügen oder PDF-/.txt-Datei wählen. Du kannst ihn vor dem Speichern bearbeiten."></textarea>${btn('add','Buch speichern')}</div>`;
+ else if(V.tab==='imp')h=`<div class="box"><h2>Buch hinzufügen</h2><p><input id="t" class="wide" placeholder="Titel"></p><p><select id="l"><option value="es-ES">Spanisch<option value="en-GB">Englisch<option value="fr-FR">Französisch<option value="it-IT">Italienisch<option value="pt-PT">Portugiesisch</select> <input type="file" id="f" accept=".txt,.pdf,.epub"></p><p><label><input type="checkbox" id="ocr"> Gescanntes PDF per OCR lesen (langsam, braucht Internet)</label></p><p>PDF: von Seite <input id="von" type="number" min="1" value="1" size="4"> bis <input id="bis" type="number" min="1" placeholder="Ende" size="4"> ${btn('read','Seiten neu auslesen')}</p><p><select id="split"><option value="auto">Kapitel automatisch erkennen<option value="page">Jede PDF-Seite / jedes EPUB-Kapitel einzeln<option value="one">Alles als ein Kapitel</select></p><p id="stat"></p><textarea id="x" rows="8" placeholder="Text einfügen oder PDF-/.txt-Datei wählen. Du kannst ihn vor dem Speichern bearbeiten."></textarea>${btn('add','Buch speichern')}</div>`;
  else if(V.tab==='acc'){const n=Object.keys(S.cards),d=Object.keys(S.done).filter(k=>k.startsWith('Ich')).length;
-  h=`<h2>${S.name?'Hallo, '+esc(S.name):'Dein Konto'}</h2>${streakBox()}<div class="box"><p>📚 ${S.books.length} Bücher<br>🃏 ${n.length} Vokabeln<br>✅ ${d} Kapitel geschafft</p><input id="name" class="wide" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.name||'')}"><p>Tagesziel: <input id="goal" type="number" min="1" max="200" value="${S.goal||10}"> Karten (oder 1 Kapitel). Heute: ${Math.round(goal()*100)} %</p></div>
+  h=`<h2>${S.name?'Hallo, '+esc(S.name):'Dein Konto'}</h2>${streakBox()}${statsBox()}<div class="box"><p>📚 ${S.books.length} Bücher<br>🃏 ${n.length} Vokabeln<br>✅ ${d} Kapitel geschafft</p><input id="name" class="wide" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.name||'')}"><p>Tagesziel: <input id="goal" type="number" min="1" max="200" value="${S.goal||10}"> Karten (oder 1 Kapitel). Heute: ${Math.round(goal()*100)} %</p></div>
   <div class="box"><h2>Google-Drive-Sync</h2><p>Hält deine Geräte auf demselben Stand.</p><p><input id="cid" class="wide" placeholder="Google OAuth Client-ID" value="${esc(S.cid||'')}"></p>${btn('drive','Verbinden & synchronisieren')}</div>
   <div class="box"><h2>Übersetzung</h2><p>Mit E-Mail-Adresse erlaubt MyMemory mehr Übersetzungen pro Tag (freiwillig).</p><input id="mail" type="email" class="wide" aria-label="E-Mail für MyMemory" value="${esc(S.mail||'')}"></div>
   <div class="box"><h2>Sicherung</h2><p>${btn('export','Datei exportieren')}</p>Importieren: <input type="file" id="j" accept=".json"></div>`}
- else if(V.tab==='voc')h='<h2>Vokabeln</h2>'+S.books.map(b=>{const a=Object.entries(S.cards).filter(([id])=>id.startsWith(b.id+'|')).map(x=>x[1]),d=a.filter(k=>srs(k).due<=Date.now()).length;return `<div class="box"><h3>${esc(b.title)}</h3><p>${a.length} Wörter, ${d} fällig</p>${btn('deck',d?'Jetzt üben':'Deck öffnen',b.id)}</div>`}).join('');
+ else if(V.tab==='voc')h='<h2>Vokabeln</h2>'+btn('anki','⬇️ Für Anki exportieren')+S.books.map(b=>{const a=Object.entries(S.cards).filter(([id])=>id.startsWith(b.id+'|')).map(x=>x[1]),d=a.filter(k=>srs(k).due<=Date.now()).length;return `<div class="box"><h3>${esc(b.title)}</h3><p>${a.length} Wörter, ${d} fällig</p>${btn('deck',d?'Jetzt üben':'Deck öffnen',b.id)}</div>`}).join('');
  else if(V.tab==='path'){const b=book(),n=b.ch.filter((x,i)=>isDone(i)).length,cur=b.ch.findIndex((x,i)=>!isDone(i));
   h=`<p>${btn('tab','← Bibliothek','lib')} ${btn('deck','Vokabeln',b.id)} ${S.mark?.[b.id]?btn('resume','🔖 Weiterlesen: Kapitel '+(S.mark[b.id].c+1)):''}</p>${V.edit?`<p><input id="title" class="wide" aria-label="Buchtitel" value="${esc(b.title)}"></p>${btn('retitle','Speichern')} ${btn('path','Abbrechen')}`:`<h2>${esc(b.title)}</h2>${btn('edit','✏️ Titel ändern')}`}<progress max="${b.ch.length}" value="${n}"></progress><small>${n} von ${b.ch.length} Kapiteln geschafft</small><div class="path">`+b.ch.map((x,i)=>`<div class="step" style="transform:translateX(${[0,55,85,55,0,-55,-85,-55][i%8]}px)"><button class="stone ${isDone(i)?'done':i===cur?'cur':''}" data-a="step" data-v="${i}" aria-label="${esc(x.title)}" ${isDone(i)||i===cur||isDone(i-1)?'':'disabled'}>${isDone(i)?'✓':i+1}</button><small>${esc(x.title)}</small></div>`).join('')+(cur<0?'<h3>🏆 Buch geschafft!</h3>':'')+'</div>'+btn('delbook','🗑️ Buch löschen')}
  else{const b=book(),c=chap();
   h=V.voc?`<p>${btn('tab','← Alle Decks','voc')}</p><h2>${esc(b.title)}</h2>`:`<h2>${esc(b.title)}</h2><h3>${esc(c.title)}</h3><p>${btn('path','← Pfad')} `+[['read','Lesen'],['speak','Vorlesen'],['quiz','Fragen'],['hear','Hören']].map(m=>btn('mode',m[1],m[0],V.mode===m[0])).join(' ')+'</p>';
   if(V.mode==='read'&&V.fix)h+=`<textarea id="fix" rows="20" aria-label="Kapiteltext">${esc(c.text)}</textarea>${btn('savefix','Speichern')} ${btn('nofix','Abbrechen')}`;
-  else if(V.mode==='read')h+=`<p>${btn('size','A−','-2')} ${btn('size','A+','2')} ${btn('fix','✏️ Text korrigieren')}</p><div class="box text" style="font-size:${S.size||20}px"><p>`+paras(sents(c.text),sents(c.text).map((s,i)=>s.split(/(\p{L}+(?:['’]\p{L}+)*)/u).map((p,j)=>{if(!(j%2))return esc(p);const k=S.cards[key(p)];return `<span class="w ${V.word===p?'sel':k?(srs(k).rep>=2?'known':'deck'):''}" tabindex="0" data-a="word" data-v="${esc(p)}" data-s="${i}">${esc(p)}</span>`}).join('')))+'</p></div>';
+  else if(V.mode==='read')h+=`<p>${btn('size','A−','-2')} ${btn('size','A+','2')} ${btn('fix','✏️ Text korrigieren')} ${btn('phrase','🔗 Phrase','',V.phrase)}${V.phrase?'<br><small>Tippe auf das erste und dann auf das letzte Wort.</small>':''}</p><div class="box text" style="font-size:${S.size||20}px"><p>`+paras(sents(c.text),sents(c.text).map((s,i)=>s.split(/(\p{L}+(?:['’]\p{L}+)*)/u).map((p,j)=>{if(!(j%2))return esc(p);const k=S.cards[key(p)];return `<span class="w ${V.word===p?'sel':k?(srs(k).rep>=2?'known':'deck'):''}" tabindex="0" data-a="word" data-v="${esc(p)}" data-s="${i}" data-j="${j}">${esc(p)}</span>`}).join('')))+'</p></div>';
   if(V.mode==='read'&&V.word){const w=V.word,s=sents(c.text)[V.s],k=S.cards[key(w)];
    h+=`<div class="box" id="insp"><div style="float:right">${btn('close','✕ Schließen')}</div><h3>${esc(w)}</h3><small>Grundform und Übersetzung kannst du anpassen.</small><p><input id="lem" value="${esc(k?k.lemma:w.toLowerCase())}" aria-label="Grundform"> <input id="tr" value="${esc(k?k.tr:'')}" placeholder="Deutsch" aria-label="Übersetzung"> <input id="pos" value="${esc(k?k.pos:'')}" placeholder="Wortart / Grammatik" aria-label="Wortart"></p><p>${mark(s,w)}</p>${speakUI(s)}${btn('say','Wort anhören',w)} ${btn('keep','Im Deck speichern')}</div>`}
   if(V.mode==='read'&&!c.quiz.length&&!cloze(c).length)h+=btn('finish','Kapitel abschließen');
@@ -164,8 +164,13 @@ const goal=()=>today().k?1:Math.min(1,today().c/(S.goal||10));
 function streak(){const d=S.days||{};let i=d[dayKey()]?0:1,n=0;while(d[dayKey(i++)])n++;return n}
 function best(){let max=0,n=0,last;Object.keys(S.days||{}).sort().forEach(k=>{const t=Date.parse(k);n=t-last===864e5?n+1:1;last=t;max=Math.max(max,n)});return max}
 const streakBox=()=>`<div class="box"><h2>🔥 ${streak()} ${streak()===1?'Tag':'Tage'} in Folge</h2><p>${(S.days||{})[dayKey()]?'Heute schon geschafft.':'Wiederhole heute eine Karte oder schließe ein Kapitel ab.'}</p><div class="week">${[6,5,4,3,2,1,0].map(i=>{const k=dayKey(i);return `<span>${new Date(k+'T12:00').toLocaleDateString('de',{weekday:'short'})}<br>${(S.days||{})[k]?'🔥':'○'}</span>`}).join('')}</div><small>Längste Serie: ${best()}</small></div>`;
+function statsBox(){const cards=Object.values(S.cards),logs=Object.values(S.log||{}),sum=k=>logs.reduce((n,l)=>n+(l[k]||0),0),done=Object.keys(S.done).length,learned=cards.filter(c=>srs(c).rep>=2).length,xp=sum('c')*10+done*50+cards.length*5;
+ const weeks=[3,2,1,0].map(w=>cards.filter(c=>Math.floor((Date.now()-(c.at||c.t||0))/6048e5)===w).length),hard=cards.filter(c=>c.lapses).sort((a,b)=>b.lapses-a.lapses).slice(0,5);
+ const badges=[['🌱 Erstes Wort',cards.length>0],['📚 50 Wörter',cards.length>=50],['🧠 25 gelernt',learned>=25],['🔥 7 Tage',best()>=7],['🏔️ 30 Tage',best()>=30],['✅ 10 Kapitel',done>=10],['⭐ 1000 XP',xp>=1000]];
+ return `<div class="box"><h2>⭐ ${xp} XP · Level ${1+Math.floor(xp/500)}</h2><progress max="500" value="${xp%500}"></progress><p>${badges.map(b=>`<span style="opacity:${b[1]?1:.3};margin-right:10px;white-space:nowrap">${b[0]}</span>`).join(' ')}</p></div><div class="box"><h2>Statistik</h2><p>Gelernte Wörter: ${learned}<br>Trefferquote: ${sum('r')?Math.round(100*sum('ok')/sum('r'))+' %':'noch keine Daten'}<br>Neue Wörter der letzten 4 Wochen (alt → neu): ${weeks.join(' · ')}</p><p>Schwierigste Wörter: ${hard.map(c=>esc(c.word)).join(', ')||'noch keine'}</p></div>`}
+function anki(){const cell=t=>esc(t||'').replace(/\s+/g,' '),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([Object.values(S.cards).map(c=>cell(c.word)+'\t'+cell(c.tr)+'<br>'+cell(c.s)).join('\n')],{type:'text/plain'}));a.download='polyglot-anki.txt';a.click()}
 const isDone=i=>!!S.done[S.me+V.book+i];
-function rate(q){act();const k=R[1],p={...srs(k)},n=p.rep;
+function rate(q){act();const day=S.log[dayKey()];day.r=(day.r||0)+1;day.ok=(day.ok||0)+(q>1);if(q===1)R[1].lapses=(R[1].lapses||0)+1;const k=R[1],p={...srs(k)},n=p.rep;
  if(q===1){p.rep=0;p.ef-=.2;p.int=0}else{
   if(q===2){p.int=n?p.int*1.2:.5;p.ef-=.15}
   if(q===3)p.int=n===0?1:n===1?4:p.int*p.ef;
@@ -176,7 +181,7 @@ function merge(d){
  if(!Array.isArray(d.books)||!d.cards)throw 0;
  S.gone={...S.gone,...d.gone};
  for(const[k,t]of Object.entries(d.delc||{}))(S.delc=S.delc||{})[k]=Math.max(t,S.delc[k]||0);
- for(const[k,l]of Object.entries(d.log||{})){const m=(S.log=S.log||{})[k]||{c:0,k:0};S.log[k]={c:Math.max(m.c,l.c),k:m.k||l.k}}
+ for(const[k,l]of Object.entries(d.log||{})){const m=(S.log=S.log||{})[k]||{c:0,k:0};S.log[k]={c:Math.max(m.c,l.c),k:m.k||l.k,r:Math.max(m.r||0,l.r||0),ok:Math.max(m.ok||0,l.ok||0)}}
  d.books.forEach(b=>{const m=S.books.find(x=>x.id===b.id);if(!m)S.books.push(b);else if((b.tt||0)>(m.tt||0))Object.assign(m,{title:b.title,ch:b.ch,tt:b.tt})});
  for(const[id,c]of Object.entries(d.cards)){const m=S.cards[id];if(!m){S.cards[id]=c;continue}
   if((c.t||0)>(m.t||0))Object.assign(m,{...c,srs:m.srs});
@@ -212,6 +217,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  if(a==='delbook'&&!el.dataset.sure){el.dataset.sure=1;el.textContent='Wirklich löschen, samt Vokabeln?';return}
  if(a==='de')return german(v,el.parentNode.nextElementSibling);
  if(a==='close'){V.word=null;return render()}
+ if(a==='anki')return anki();
  if(a==='self')return el.parentNode.textContent=v?'Gut gemacht.':'Hör noch einmal hin und wiederhole.';
  if(a==='export'){const u=URL.createObjectURL(new Blob([payload()],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='polyglot-backup.json';l.click();return}
  if(a==='tab')V={tab:v};
@@ -227,13 +233,16 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  if(a==='deck')V={tab:'book',book:v,c:0,s:0,mode:'cards',voc:true};
  if(a==='finish'){act(1);S.done[S.me+V.book+V.c]=1;V={tab:'path',book:V.book,c:0}}
  if(a==='mode'){V.mode=v;V.word=V.q=V.flip=null;V.s=0}
- if(a==='word'){V.word=v;V.s=+el.dataset.s;(S.mark=S.mark||{})[V.book]={c:V.c,s:V.s}}
+ if(a==='phrase'){V.phrase=!V.phrase;V.start=V.word=null}
+ if(a==='word'&&V.phrase){const s=+el.dataset.s,j=+el.dataset.j;if(V.start?.s!==s){V.start={s,j};el.classList.add('sel');return}
+  const parts=sents(chap().text)[s].split(/(\p{L}+(?:['’]\p{L}+)*)/u);V.word=parts.slice(Math.min(j,V.start.j),Math.max(j,V.start.j)+1).join('').replace(/\s+/g,' ');V.s=s;V.start=null}
+ else if(a==='word'){V.word=v;V.s=+el.dataset.s;(S.mark=S.mark||{})[V.book]={c:V.c,s:V.s}}
  if(a==='write'){V.write=!V.write;V.flip=false}
  if(a==='typed'){V.typed=$('#ans').value.trim().toLowerCase();V.flip=true}
  if(a==='delbook'){(S.gone=S.gone||{})[V.book]=1;purge();V={tab:'lib'}}
  if(a==='resume'){const m=S.mark[V.book];V={tab:'book',book:V.book,c:m.c,s:m.s,mode:'read',jump:true}}
  if(a==='sent')V.s=+v;
- if(a==='keep'){const id=key(V.word),o=S.cards[id];S.cards[id]={word:V.word,lemma:$('#lem').value,tr:$('#tr').value,pos:$('#pos').value,s:sents(chap().text)[V.s],by:o?o.by:S.me,t:Date.now(),srs:o?o.srs:{}};V.word=null}
+ if(a==='keep'){const id=key(V.word),o=S.cards[id];S.cards[id]={word:V.word,lemma:$('#lem').value,tr:$('#tr').value,pos:$('#pos').value,s:sents(chap().text)[V.s].replace(/\s+/g,' '),at:o?.at||Date.now(),by:o?o.by:S.me,t:Date.now(),srs:o?o.srs:{}};V.word=null}
  if(a==='ans'){const[n,o]=v.split('|');V.q[n].pick=o;if(V.q.every(q=>q.pick===q.a[0])){S.done[S.me+V.book+V.c]=1;act(1)}}
  if(a==='flip')V.flip=true;
  if(a==='rate')rate(+v);
@@ -253,13 +262,26 @@ document.addEventListener('change',async e=>{const t=e.target,f=t.files&&t.files
  if(t.id==='name'){S.name=t.value.trim();save();render()}
  if(t.id==='f'&&f)readFile();
  if(t.id==='j'&&f){try{merge(JSON.parse(await f.text()));save();alert('Abgleich abgeschlossen.')}catch(x){alert('Das ist keine gültige Polyglot-Datei.')}render()}});
+async function scan(page){if(!window.Tesseract)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=res;s.onerror=()=>rej(Error('OCR konnte nicht geladen werden'));document.head.append(s)});
+ const lang={es:'spa',en:'eng',fr:'fra',it:'ita',pt:'por'}[$('#l').value.slice(0,2)];if(scan.lang!==lang){await scan.w?.terminate();scan.w=await Tesseract.createWorker(lang);scan.lang=lang}
+ const v=page.getViewport({scale:2}),cv=document.createElement('canvas');cv.width=v.width;cv.height=v.height;await page.render({canvasContext:cv.getContext('2d'),viewport:v}).promise;
+ return(await scan.w.recognize(cv)).data.text.replace(/-\n(?=\p{Ll})/gu,'').trim()}
+async function epub(f){const buf=await f.arrayBuffer(),d=new DataView(buf),u=new Uint8Array(buf),dec=new TextDecoder(),files={};
+ let e=buf.byteLength-22;while(e>0&&d.getUint32(e,true)!==0x06054b50)e--;
+ for(let i=0,q=d.getUint32(e+16,true);i<d.getUint16(e+10,true);i++){const n=d.getUint16(q+28,true);files[dec.decode(u.subarray(q+46,q+46+n))]={m:d.getUint16(q+10,true),size:d.getUint32(q+20,true),at:d.getUint32(q+42,true)};q+=46+n+d.getUint16(q+30,true)+d.getUint16(q+32,true)}
+ const read=async name=>{const x=files[name];if(!x)throw Error('EPUB unvollständig oder geschützt');const s=x.at+30+d.getUint16(x.at+26,true)+d.getUint16(x.at+28,true),raw=u.subarray(s,s+x.size);return x.m?new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text():dec.decode(raw)};
+ const xml=t=>new DOMParser().parseFromString(t,'text/xml'),opf=xml(await read('META-INF/container.xml')).querySelector('rootfile').getAttribute('full-path'),doc=xml(await read(opf)),base=opf.slice(0,opf.lastIndexOf('/')+1),items={};
+ doc.querySelectorAll('manifest item').forEach(i=>items[i.getAttribute('id')]=i.getAttribute('href'));let out='',n=0;
+ for(const r of doc.querySelectorAll('spine itemref')){const html=await read(base+decodeURIComponent(items[r.getAttribute('idref')])),page=new DOMParser().parseFromString(html.replace(/<\/(p|div|h\d|li)>|<br\s*\/?>/g,'$&\n'),'text/html'),t=page.body.textContent.trim();if(t)out+=`--- Seite ${++n} ---\n${t}\n`}
+ return out}
 async function readFile(){const f=$('#f').files[0],out=$('#x'),stat=$('#stat');if(!f)return stat.textContent='Bitte zuerst eine Datei wählen.';
- $('#t').value=$('#t').value||f.name.replace(/\.(txt|pdf)$/i,'');
- try{if(!/\.pdf$/i.test(f.name)){out.value=await f.text();return}
+ $('#t').value=$('#t').value||f.name.replace(/\.(txt|pdf|epub)$/i,'');
+ try{if(/\.epub$/i.test(f.name)){stat.textContent='EPUB wird gelesen …';out.value=await epub(f);$('#split').value='page';stat.textContent='EPUB gelesen.';return}
+  if(!/\.pdf$/i.test(f.name)){out.value=await f.text();return}
   stat.textContent='PDF wird gelesen …';
   const doc=await pdfjsLib.getDocument({data:await f.arrayBuffer(),isEvalSupported:false}).promise;
   const from=Math.max(1,+$('#von').value||1),to=Math.min(doc.numPages,+$('#bis').value||doc.numPages);let s='',found=false;
-  for(let n=from;n<=to;n++){const c=await(await doc.getPage(n)).getTextContent(),t=c.items.map(i=>i.str+(i.hasEOL?'\n':'')).join('').replace(/-\n(?=\p{Ll})/gu,'').trim();if(t)found=true;s+=`--- Seite ${n} ---\n${t}\n`}
+  for(let n=from;n<=to;n++){const pg=await doc.getPage(n),ocr=$('#ocr').checked;if(ocr)stat.textContent=`OCR: Seite ${n} von ${to} …`;const c=ocr?null:await pg.getTextContent(),t=ocr?await scan(pg):c.items.map(i=>i.str+(i.hasEOL?'\n':'')).join('').replace(/-\n(?=\p{Ll})/gu,'').trim();if(t)found=true;s+=`--- Seite ${n} ---\n${t}\n`}
   out.value=found?s:'';stat.textContent=found?`Seiten ${from} bis ${to} von ${doc.numPages} gelesen.`:'Kein Text gefunden. Vermutlich ist das PDF eingescannt (nur Bilder).'
  }catch(e){stat.textContent='Datei konnte nicht gelesen werden: '+e.message}}
 const payload=()=>JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log,delc:S.delc});
@@ -287,5 +309,6 @@ async function syncNow(){if(!online_())return cloud();if(busy){again=true;return
   if(now!==before&&!V.edit&&['lib','path','voc'].includes(V.tab))render()}
  catch(e){msg='☁️ Fehler, antippen'}
  busy=false;cloud(msg);if(again){again=false;syncNow()}}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 load().then(v=>{try{Object.assign(S,JSON.parse(v||'{}'))}catch(e){}if(!S.own)Object.values(S.cards).forEach(c=>{if(c.srs.gemeinsam)c.srs.Ich=c.srs.gemeinsam});S.me='Ich';S.own=true;S.gone={es:1,en:1,fr:1,...S.gone};purge();render();gsi();syncNow();document.addEventListener('visibilitychange',()=>syncNow());navigator.storage?.persist?.()});
 </script></body></html>
