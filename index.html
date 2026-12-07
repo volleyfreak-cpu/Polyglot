@@ -32,8 +32,9 @@ button.on{background:var(--brand);border-color:var(--edge);color:#fff}
 #tabs button{flex:1;max-width:180px;padding:6px 2px;font-size:14px}#insp{bottom:84px}
 #streak{font-size:20px}.week{display:flex;gap:8px;text-align:center}.week span{flex:1}
 #ring{width:34px;height:34px;border-radius:50%;-webkit-mask:radial-gradient(circle,#0000 52%,#000 55%)}
+.box.text{max-width:34em;margin-inline:auto;line-height:1.8;padding:24px;font-weight:400}.text p{margin:0 0 1.1em}
 </style></head><body>
-<header><h1>Polyglot</h1><span id="ring" role="img"></span><b id="streak"></b></header><div id="warn" class="box" hidden>Speichern ist in diesem Browser blockiert. Exportiere deine Daten, bevor du die Seite schließt.</div><main id="app"></main><nav id="tabs" aria-label="Hauptmenü"></nav>
+<header><h1>Polyglot</h1><button id="cloud" data-a="drive" hidden></button><span id="ring" role="img"></span><b id="streak"></b></header><div id="warn" class="box" hidden>Speichern ist in diesem Browser blockiert. Exportiere deine Daten, bevor du die Seite schließt.</div><main id="app"></main><nav id="tabs" aria-label="Hauptmenü"></nav>
 <script>/**
  * @licstart The following is the entire license notice for the
  * JavaScript code in this page
@@ -87,10 +88,11 @@ async function write(v){try{const db=await idb();await new Promise((res,rej)=>{c
 const ch=(title,text,q,a,de,why)=>({title,text,quiz:q?[{q,a,de,why}]:[]});
 let S={books:[],cards:{},done:{},me:'Ich',own:true};
 let V={tab:'lib'},R=null;
-const $=s=>document.querySelector(s),save=()=>write(JSON.stringify(S));
+const $=s=>document.querySelector(s),save=()=>{write(JSON.stringify(S));clearTimeout(timer);timer=setTimeout(()=>{if(online_()&&payload()!==synced)syncNow()},3000)};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const book=()=>S.books.find(b=>b.id===V.book),chap=()=>book().ch[V.c];
-const sents=t=>(t.match(/[^.!?]+[.!?»"”]*/g)||[t]).map(s=>s.trim()).filter(Boolean);
+const clean=t=>t.replace(/^[ \t]*\d{1,4}[ \t]*$/gm,'').replace(/\b4(?= (?:un|une|quelques|haute|côté|peine|cause|travers)(?!\p{L}))/gu,'à').replace(/(^|\s)I\](?=\s)/g,'$1Il');
+const sents=t=>(clean(t).match(/[^.!?]+[.!?»"”]*/g)||[t]).map(s=>s.trim()).filter(Boolean);
 const norm=s=>s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(Boolean);
 const key=w=>V.book+'|'+w.toLowerCase();
 const who=()=>S.own?S.me:'gemeinsam';
@@ -98,7 +100,7 @@ const srs=c=>c.srs[who()]||{rep:0,int:0,ef:2.5,due:0,t:0};
 const btn=(a,label,v='',on)=>`<button data-a="${a}" data-v="${esc(v)}" class="${on?'on':''}">${label}</button>`;
 const mark=(s,w)=>s.split(/(\p{L}+)/u).map(p=>p.toLowerCase()===w.toLowerCase()?'<mark>'+esc(p)+'</mark>':esc(p)).join('');
 function say(t,rate=.95){if(!window.speechSynthesis)return alert('Sprachausgabe wird hier nicht unterstützt.');speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=book().lang;u.rate=rate;speechSynthesis.speak(u)}
-const speakUI=t=>`<p>${btn('say','Anhören',t)} ${btn('slow','Langsam',t)} ${btn('rec','Nachsprechen',t)}</p><div class="res"></div>`;
+const speakUI=t=>`<p>${btn('say','Anhören',t)} ${btn('slow','Langsam',t)} ${btn('rec','Nachsprechen',t)} ${btn('de','🇩🇪 Auf Deutsch',t)}</p><div class="res"></div>`;
 function score(target,said){const a=norm(target),b=norm(said);
   const L=Array.from({length:a.length+1},()=>Array(b.length+1).fill(0));
   for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)L[i][j]=a[i]===b[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
@@ -115,6 +117,7 @@ function listen(target,out){
 }
 function cloze(c){const words=[...new Set(c.text.match(/\p{L}{5,}/gu)||[])];
  return sents(c.text).map(s=>[s,(s.match(/\p{L}{5,}/gu)||[])[0]]).filter(x=>x[1]).slice(0,3).map(([s,w])=>({q:s.replace(w,'_____'),a:[w,...words.filter(x=>x!==w).sort(()=>Math.random()-.5).slice(0,2)],de:'Welches Wort fehlt?',why:s}))}
+function paras(ss,html){let n=0;return html.map((x,i)=>{const br=i&&(/^[—–]/.test(ss[i])||n>280);if(br)n=0;n+=ss[i].length;return(br?'</p><p>':' ')+x}).join('')}
 function render(){
  const area=V.tab==='voc'||V.voc?'voc':V.tab==='imp'||V.tab==='acc'?V.tab:'lib';
  $('#tabs').innerHTML=btn('tab','📚 Lernen','lib',area==='lib')+btn('tab','🃏 Vokabeln','voc',area==='voc')+btn('tab','➕ Import','imp',area==='imp')+btn('tab','👤 Konto','acc',area==='acc');
@@ -123,16 +126,18 @@ function render(){
  else if(V.tab==='imp')h=`<div class="box"><h2>Buch hinzufügen</h2><p><input id="t" class="wide" placeholder="Titel"></p><p><select id="l"><option value="es-ES">Spanisch<option value="en-GB">Englisch<option value="fr-FR">Französisch<option value="it-IT">Italienisch<option value="pt-PT">Portugiesisch</select> <input type="file" id="f" accept=".txt,.pdf"></p><p>PDF: von Seite <input id="von" type="number" min="1" value="1" size="4"> bis <input id="bis" type="number" min="1" placeholder="Ende" size="4"> ${btn('read','Seiten neu auslesen')}</p><p><select id="split"><option value="auto">Kapitel automatisch erkennen<option value="page">Jede PDF-Seite ein Kapitel<option value="one">Alles als ein Kapitel</select></p><p id="stat"></p><textarea id="x" rows="8" placeholder="Text einfügen oder PDF-/.txt-Datei wählen. Du kannst ihn vor dem Speichern bearbeiten."></textarea>${btn('add','Buch speichern')}</div>`;
  else if(V.tab==='acc'){const n=Object.keys(S.cards),d=Object.keys(S.done).filter(k=>k.startsWith('Ich')).length;
   h=`<h2>${S.name?'Hallo, '+esc(S.name):'Dein Konto'}</h2>${streakBox()}<div class="box"><p>📚 ${S.books.length} Bücher<br>🃏 ${n.length} Vokabeln<br>✅ ${d} Kapitel geschafft</p><input id="name" class="wide" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.name||'')}"><p>Tagesziel: <input id="goal" type="number" min="1" max="200" value="${S.goal||10}"> Karten (oder 1 Kapitel). Heute: ${Math.round(goal()*100)} %</p></div>
-  <div class="box"><h2>Google-Drive-Sync</h2><p>Hält deine Geräte auf demselben Stand.</p><p><input id="cid" class="wide" placeholder="Google OAuth Client-ID" value="${esc(S.cid||'')}"></p>${btn('drive','Jetzt synchronisieren')}</div>
+  <div class="box"><h2>Google-Drive-Sync</h2><p>Hält deine Geräte auf demselben Stand.</p><p><input id="cid" class="wide" placeholder="Google OAuth Client-ID" value="${esc(S.cid||'')}"></p>${btn('drive','Verbinden & synchronisieren')}</div>
+  <div class="box"><h2>Übersetzung</h2><p>Mit E-Mail-Adresse erlaubt MyMemory mehr Übersetzungen pro Tag (freiwillig).</p><input id="mail" type="email" class="wide" aria-label="E-Mail für MyMemory" value="${esc(S.mail||'')}"></div>
   <div class="box"><h2>Sicherung</h2><p>${btn('export','Datei exportieren')}</p>Importieren: <input type="file" id="j" accept=".json"></div>`}
  else if(V.tab==='voc')h='<h2>Vokabeln</h2>'+S.books.map(b=>{const a=Object.entries(S.cards).filter(([id])=>id.startsWith(b.id+'|')).map(x=>x[1]),d=a.filter(k=>srs(k).due<=Date.now()).length;return `<div class="box"><h3>${esc(b.title)}</h3><p>${a.length} Wörter, ${d} fällig</p>${btn('deck',d?'Jetzt üben':'Deck öffnen',b.id)}</div>`}).join('');
  else if(V.tab==='path'){const b=book(),n=b.ch.filter((x,i)=>isDone(i)).length,cur=b.ch.findIndex((x,i)=>!isDone(i));
   h=`<p>${btn('tab','← Bibliothek','lib')} ${btn('deck','Vokabeln',b.id)} ${S.mark?.[b.id]?btn('resume','🔖 Weiterlesen: Kapitel '+(S.mark[b.id].c+1)):''}</p>${V.edit?`<p><input id="title" class="wide" aria-label="Buchtitel" value="${esc(b.title)}"></p>${btn('retitle','Speichern')} ${btn('path','Abbrechen')}`:`<h2>${esc(b.title)}</h2>${btn('edit','✏️ Titel ändern')}`}<progress max="${b.ch.length}" value="${n}"></progress><small>${n} von ${b.ch.length} Kapiteln geschafft</small><div class="path">`+b.ch.map((x,i)=>`<div class="step" style="transform:translateX(${[0,55,85,55,0,-55,-85,-55][i%8]}px)"><button class="stone ${isDone(i)?'done':i===cur?'cur':''}" data-a="step" data-v="${i}" aria-label="${esc(x.title)}" ${isDone(i)||i===cur||isDone(i-1)?'':'disabled'}>${isDone(i)?'✓':i+1}</button><small>${esc(x.title)}</small></div>`).join('')+(cur<0?'<h3>🏆 Buch geschafft!</h3>':'')+'</div>'+btn('delbook','🗑️ Buch löschen')}
  else{const b=book(),c=chap();
   h=V.voc?`<p>${btn('tab','← Alle Decks','voc')}</p><h2>${esc(b.title)}</h2>`:`<h2>${esc(b.title)}</h2><h3>${esc(c.title)}</h3><p>${btn('path','← Pfad')} `+[['read','Lesen'],['speak','Vorlesen'],['quiz','Fragen'],['hear','Hören']].map(m=>btn('mode',m[1],m[0],V.mode===m[0])).join(' ')+'</p>';
-  if(V.mode==='read')h+='<div class="box text">'+sents(c.text).map((s,i)=>s.split(/(\p{L}+(?:['’]\p{L}+)*)/u).map((p,j)=>{if(!(j%2))return esc(p);const k=S.cards[key(p)];return `<span class="w ${V.word===p?'sel':k?(srs(k).rep>=2?'known':'deck'):''}" tabindex="0" data-a="word" data-v="${esc(p)}" data-s="${i}">${esc(p)}</span>`}).join('')).join(' ')+'</div>';
+  if(V.mode==='read'&&V.fix)h+=`<textarea id="fix" rows="20" aria-label="Kapiteltext">${esc(c.text)}</textarea>${btn('savefix','Speichern')} ${btn('nofix','Abbrechen')}`;
+  else if(V.mode==='read')h+=`<p>${btn('size','A−','-2')} ${btn('size','A+','2')} ${btn('fix','✏️ Text korrigieren')}</p><div class="box text" style="font-size:${S.size||20}px"><p>`+paras(sents(c.text),sents(c.text).map((s,i)=>s.split(/(\p{L}+(?:['’]\p{L}+)*)/u).map((p,j)=>{if(!(j%2))return esc(p);const k=S.cards[key(p)];return `<span class="w ${V.word===p?'sel':k?(srs(k).rep>=2?'known':'deck'):''}" tabindex="0" data-a="word" data-v="${esc(p)}" data-s="${i}">${esc(p)}</span>`}).join('')))+'</p></div>';
   if(V.mode==='read'&&V.word){const w=V.word,s=sents(c.text)[V.s],k=S.cards[key(w)];
-   h+=`<div class="box" id="insp"><h3>${esc(w)}</h3><small>Grundform und Übersetzung kannst du anpassen.</small><p><input id="lem" value="${esc(k?k.lemma:w.toLowerCase())}" aria-label="Grundform"> <input id="tr" value="${esc(k?k.tr:'')}" placeholder="Deutsch" aria-label="Übersetzung"> <input id="pos" value="${esc(k?k.pos:'')}" placeholder="Wortart / Grammatik" aria-label="Wortart"></p><p>${mark(s,w)}</p>${speakUI(s)}${btn('say','Wort anhören',w)} ${btn('keep','Im Deck speichern')}</div>`}
+   h+=`<div class="box" id="insp"><div style="float:right">${btn('close','✕ Schließen')}</div><h3>${esc(w)}</h3><small>Grundform und Übersetzung kannst du anpassen.</small><p><input id="lem" value="${esc(k?k.lemma:w.toLowerCase())}" aria-label="Grundform"> <input id="tr" value="${esc(k?k.tr:'')}" placeholder="Deutsch" aria-label="Übersetzung"> <input id="pos" value="${esc(k?k.pos:'')}" placeholder="Wortart / Grammatik" aria-label="Wortart"></p><p>${mark(s,w)}</p>${speakUI(s)}${btn('say','Wort anhören',w)} ${btn('keep','Im Deck speichern')}</div>`}
   if(V.mode==='read'&&!c.quiz.length&&!cloze(c).length)h+=btn('finish','Kapitel abschließen');
   if(V.mode==='speak'){const ss=sents(c.text),i=V.s%ss.length;h+=ss.map((x,n)=>btn('sent',n+1,n,n===i)).join(' ')+`<div class="box"><p class="text">${esc(ss[i])}</p>${speakUI(ss[i])}</div>`}
   if(V.mode==='quiz'){V.q=V.q||(c.quiz.length?c.quiz:cloze(c)).map(q=>({...q,opts:[...q.a].sort(()=>Math.random()-.5)}));
@@ -170,16 +175,34 @@ function rate(q){act();const k=R[1],p={...srs(k)},n=p.rep;
 function merge(d){
  if(!Array.isArray(d.books)||!d.cards)throw 0;
  S.gone={...S.gone,...d.gone};
+ for(const[k,t]of Object.entries(d.delc||{}))(S.delc=S.delc||{})[k]=Math.max(t,S.delc[k]||0);
  for(const[k,l]of Object.entries(d.log||{})){const m=(S.log=S.log||{})[k]||{c:0,k:0};S.log[k]={c:Math.max(m.c,l.c),k:m.k||l.k}}
- d.books.forEach(b=>{const m=S.books.find(x=>x.id===b.id);if(!m)S.books.push(b);else if((b.tt||0)>(m.tt||0))Object.assign(m,{title:b.title,tt:b.tt})});
+ d.books.forEach(b=>{const m=S.books.find(x=>x.id===b.id);if(!m)S.books.push(b);else if((b.tt||0)>(m.tt||0))Object.assign(m,{title:b.title,ch:b.ch,tt:b.tt})});
  for(const[id,c]of Object.entries(d.cards)){const m=S.cards[id];if(!m){S.cards[id]=c;continue}
+  if((c.t||0)>(m.t||0))Object.assign(m,{...c,srs:m.srs});
   for(const[u,p]of Object.entries(c.srs))if(!m.srs[u]||p.t>m.srs[u].t)m.srs[u]=p}
  Object.assign(S.done,d.done);S.days={...S.days,...d.days};purge()}
-function purge(){const g=S.gone||{};S.books=S.books.filter(b=>!g[b.id]);for(const id in S.cards)if(g[id.split('|')[0]])delete S.cards[id];for(const id in g){for(const k in S.done)if(k.startsWith('Ich'+id))delete S.done[k];delete S.mark?.[id]}}
-const found={};
-async function translate(){const el=$('#tr'),lang=book().lang.slice(0,2),w=V.word.toLowerCase(),key=lang+'|'+w;if(!el||el.value)return;el.placeholder='Übersetze …';
- try{if(!found[key]){const d=await(await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=${lang}|de`)).json();if(+d.responseStatus!==200)throw 0;found[key]=d.responseData.translatedText}
-  if(!el.value)el.value=found[key]}catch(e){el.placeholder='Bitte selbst eintragen'}}
+function purge(){const g=S.gone||{};for(const[k,t]of Object.entries(S.delc||{}))if(S.cards[k]&&(S.cards[k].t||0)<=t)delete S.cards[k];S.books=S.books.filter(b=>!g[b.id]);for(const id in S.cards)if(g[id.split('|')[0]])delete S.cards[id];for(const id in g){for(const k in S.done)if(k.startsWith('Ich'+id))delete S.done[k];delete S.mark?.[id]}}
+const found={},engines={};
+// MyMemory zuerst nur dann nicht, wenn der Browser-Übersetzer wirklich bereit ist. Nichts darf endlos warten.
+const limit=(p,ms)=>Promise.race([p,new Promise((r,no)=>setTimeout(()=>no(Error('Zeitüberschreitung')),ms))]);
+async function local(text,lang){const o={sourceLanguage:lang,targetLanguage:'de'};
+ if(!engines[lang]){const state=await limit(Translator.availability(o),2000);if(state==='unavailable')throw Error('nicht verfügbar');
+  if(state!=='available'){Translator.create(o).then(t=>engines[lang]=t).catch(()=>{});throw Error('Sprachpaket fehlt noch')}
+  engines[lang]=await limit(Translator.create(o),5000)}
+ return limit(engines[lang].translate(text),8000)}
+async function online(text,lang){const res=[];for(const part of text.match(/.{1,400}(?=\s|$)|.{1,400}/g)){
+  const r=await limit(fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(part.trim())}&langpair=${lang}|de${S.mail?'&de='+encodeURIComponent(S.mail):''}`),10000),d=await r.json();
+  if(+d.responseStatus!==200)throw Error(d.responseDetails||'MyMemory-Fehler '+d.responseStatus);res.push(d.responseData.translatedText)}
+ return res.join(' ')}
+async function tr(text,lang){const key=lang+'|'+text;if(found[key])return found[key];
+ if('Translator' in self){try{return found[key]=await local(text,lang)}catch(e){}}
+ return found[key]=await online(text,lang)}
+async function german(text,out){out.textContent='Übersetze …';const lang=book().lang.slice(0,2),t=text.replace(/\s+/g,' ');
+ try{out.textContent=await tr(t,lang)}catch(e){out.textContent='Übersetzung nicht möglich: '+e.message}
+ const l=document.createElement('a');l.href=`https://translate.google.com/?sl=${lang}&tl=de&op=translate&text=${encodeURIComponent(t)}`;l.target='_blank';l.rel='noopener';l.textContent='In Google Übersetzer prüfen';l.style.cssText='display:block;color:var(--sel)';out.append(l)}
+async function translate(){const el=$('#tr');if(!el||el.value)return;el.placeholder='Übersetze …';
+ try{const t=await tr(V.word.toLowerCase(),book().lang.slice(0,2));if(!el.value)el.value=t}catch(e){el.placeholder='Bitte selbst eintragen'}}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const{a,v}=el.dataset;
  if(a==='say'||a==='slow')return say(v,a==='slow'?.72:.95);
  if(a==='rec')return listen(v,el.parentNode.nextElementSibling);
@@ -187,13 +210,19 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  if(a==='drive')return drive();
  if(a==='check')return $('#out').innerHTML=score(v,$('#dict').value);
  if(a==='delbook'&&!el.dataset.sure){el.dataset.sure=1;el.textContent='Wirklich löschen, samt Vokabeln?';return}
+ if(a==='de')return german(v,el.parentNode.nextElementSibling);
+ if(a==='close'){V.word=null;return render()}
  if(a==='self')return el.parentNode.textContent=v?'Gut gemacht.':'Hör noch einmal hin und wiederhole.';
- if(a==='export'){const u=URL.createObjectURL(new Blob([JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log})],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='polyglot-backup.json';l.click();return}
+ if(a==='export'){const u=URL.createObjectURL(new Blob([payload()],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='polyglot-backup.json';l.click();return}
  if(a==='tab')V={tab:v};
  if(a==='open')V={tab:'path',book:v,c:0};
  if(a==='path')V={tab:'path',book:V.book,c:0};
  if(a==='edit')V.edit=true;
  if(a==='retitle'){const t=$('#title').value.trim();if(!t)return;Object.assign(book(),{title:t,tt:Date.now()});V.edit=false}
+ if(a==='size')S.size=Math.min(30,Math.max(16,(S.size||20)+ +v));
+ if(a==='fix'){V.fix=true;V.word=null}
+ if(a==='nofix')V.fix=false;
+ if(a==='savefix'){chap().text=$('#fix').value;book().tt=Date.now();V.fix=false}
  if(a==='step'){S.mark=S.mark||{};if(S.mark[V.book]?.c!==+v)S.mark[V.book]={c:+v,s:0};V={tab:'book',book:V.book,c:+v,s:0,mode:'read'}}
  if(a==='deck')V={tab:'book',book:v,c:0,s:0,mode:'cards',voc:true};
  if(a==='finish'){act(1);S.done[S.me+V.book+V.c]=1;V={tab:'path',book:V.book,c:0}}
@@ -204,12 +233,12 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  if(a==='delbook'){(S.gone=S.gone||{})[V.book]=1;purge();V={tab:'lib'}}
  if(a==='resume'){const m=S.mark[V.book];V={tab:'book',book:V.book,c:m.c,s:m.s,mode:'read',jump:true}}
  if(a==='sent')V.s=+v;
- if(a==='keep'){const id=key(V.word),o=S.cards[id];S.cards[id]={word:V.word,lemma:$('#lem').value,tr:$('#tr').value,pos:$('#pos').value,s:sents(chap().text)[V.s],by:o?o.by:S.me,srs:o?o.srs:{}};V.word=null}
+ if(a==='keep'){const id=key(V.word),o=S.cards[id];S.cards[id]={word:V.word,lemma:$('#lem').value,tr:$('#tr').value,pos:$('#pos').value,s:sents(chap().text)[V.s],by:o?o.by:S.me,t:Date.now(),srs:o?o.srs:{}};V.word=null}
  if(a==='ans'){const[n,o]=v.split('|');V.q[n].pick=o;if(V.q.every(q=>q.pick===q.a[0])){S.done[S.me+V.book+V.c]=1;act(1)}}
  if(a==='flip')V.flip=true;
  if(a==='rate')rate(+v);
  if(a==='del'&&el.textContent==='Löschen'){el.textContent='Wirklich löschen?';return}
- if(a==='del')delete S.cards[v];
+ if(a==='del'){delete S.cards[v];(S.delc=S.delc||{})[v]=Date.now()}
  if(a==='add'){const t=$('#t').value.trim(),x=$('#x').value.trim();if(!t||!x)return alert('Bitte Titel und Text eingeben.');
   const mode=$('#split').value,mk=/^--- Seite \d+ ---$/m,all=x.split(new RegExp(mk,'m')).join('\n').trim();
   const parts=(mode==='page'?x.split(new RegExp(mk,'m')):mode==='one'?[all]:all.split(/\n(?=\s*(?:Chapter|Capítulo|Chapitre|Kapitel|Capitolo)\b)/i).flatMap(p=>p.match(/[\s\S]{1,1800}(?=\s|$)|[\s\S]{1,1800}/g)||[])).filter(p=>p.trim());
@@ -220,6 +249,7 @@ document.addEventListener('input',e=>{if(e.target.id==='find')document.querySele
 document.addEventListener('change',async e=>{const t=e.target,f=t.files&&t.files[0];
  if(t.id==='c'){V.c=+t.value;V.s=0;V.word=V.q=V.flip=null;render()}
  if(t.id==='goal'){S.goal=Math.max(1,+t.value||10);save();render()}
+ if(t.id==='mail'){S.mail=t.value.trim();save()}
  if(t.id==='name'){S.name=t.value.trim();save();render()}
  if(t.id==='f'&&f)readFile();
  if(t.id==='j'&&f){try{merge(JSON.parse(await f.text()));save();alert('Abgleich abgeschlossen.')}catch(x){alert('Das ist keine gültige Polyglot-Datei.')}render()}});
@@ -232,15 +262,30 @@ async function readFile(){const f=$('#f').files[0],out=$('#x'),stat=$('#stat');i
   for(let n=from;n<=to;n++){const c=await(await doc.getPage(n)).getTextContent(),t=c.items.map(i=>i.str+(i.hasEOL?'\n':'')).join('').replace(/-\n(?=\p{Ll})/gu,'').trim();if(t)found=true;s+=`--- Seite ${n} ---\n${t}\n`}
   out.value=found?s:'';stat.textContent=found?`Seiten ${from} bis ${to} von ${doc.numPages} gelesen.`:'Kein Text gefunden. Vermutlich ist das PDF eingescannt (nur Bilder).'
  }catch(e){stat.textContent='Datei konnte nicht gelesen werden: '+e.message}}
-async function drive(){const cid=$('#cid').value.trim();if(!cid)return alert('Bitte zuerst die Client-ID eintragen.');S.cid=cid;save();
- if(!window.google){const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>alert('Google ist geladen. Bitte noch einmal auf Synchronisieren tippen.');s.onerror=()=>alert('Google ist nicht erreichbar.');document.head.append(s);return}
- google.accounts.oauth2.initTokenClient({client_id:cid,scope:'https://www.googleapis.com/auth/drive.file',error_callback:()=>alert('Anmeldung abgebrochen oder blockiert.'),callback:async r=>{
-  try{const api=async(url,o={})=>{const x=await fetch('https://www.googleapis.com/'+url,{...o,headers:{Authorization:'Bearer '+r.access_token,...o.headers}});if(!x.ok)throw Error('Drive-Fehler '+x.status);return x.json()};
-   const q=encodeURIComponent("name='polyglot-family-sync.json' and trashed=false");
-   let id=(await api('drive/v3/files?orderBy=createdTime&q='+q)).files[0]?.id;
-   if(id){const x=await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`,{headers:{Authorization:'Bearer '+r.access_token}});if(!x.ok)throw Error('Drive-Fehler '+x.status);const t=await x.text();if(t)merge(JSON.parse(t))}
-   else id=(await api('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'polyglot-family-sync.json'})})).id;
-   await api(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log})});
-   save();render();alert('Synchronisiert.')}catch(e){alert('Sync fehlgeschlagen: '+e.message)}}}).requestAccessToken()}
-load().then(v=>{try{Object.assign(S,JSON.parse(v||'{}'))}catch(e){}if(!S.own)Object.values(S.cards).forEach(c=>{if(c.srs.gemeinsam)c.srs.Ich=c.srs.gemeinsam});S.me='Ich';S.own=true;S.gone={es:1,en:1,fr:1,...S.gone};purge();render();navigator.storage?.persist?.()});
+const payload=()=>JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log,delc:S.delc});
+let token=null,busy=false,again=false,synced='',timer;
+try{token=JSON.parse(localStorage.getItem('polyglot-token'))}catch(e){}
+const online_=()=>token&&token.exp>Date.now();
+function cloud(msg){const b=document.getElementById('cloud');b.hidden=!S.cid;b.textContent=msg||(online_()?'☁️ Sync an':'☁️ Verbinden')}
+function gsi(){if(window.google||gsi.on||!S.cid)return;gsi.on=true;const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onerror=()=>{gsi.on=false};document.head.append(s)}
+function drive(){const cid=($('#cid')?.value||S.cid||'').trim();if(!cid)return alert('Bitte zuerst die Client-ID eintragen.');S.cid=cid;write(JSON.stringify(S));
+ if(!window.google){gsi();return alert('Google wird geladen. Bitte gleich noch einmal tippen.')}
+ google.accounts.oauth2.initTokenClient({client_id:cid,scope:'https://www.googleapis.com/auth/drive.file',error_callback:()=>alert('Anmeldung abgebrochen oder blockiert.'),callback:r=>{
+  if(!r.access_token)return alert('Anmeldung fehlgeschlagen.');
+  token={v:r.access_token,exp:Date.now()+((+r.expires_in||3600)-60)*1000};try{localStorage.setItem('polyglot-token',JSON.stringify(token))}catch(e){}
+  return syncNow()}}).requestAccessToken()}
+async function syncNow(){if(!online_())return cloud();if(busy){again=true;return}busy=true;cloud('☁️ …');let msg;
+ try{const call=async(url,o={})=>{const x=await fetch('https://www.googleapis.com/'+url,{...o,headers:{Authorization:'Bearer '+token.v,...o.headers}});if(x.status===401)token=null;if(!x.ok)throw Error('Drive-Fehler '+x.status);return x};
+  const q=encodeURIComponent("name='polyglot-family-sync.json' and trashed=false");
+  let id=(await(await call('drive/v3/files?orderBy=createdTime&q='+q)).json()).files[0]?.id,remote='';
+  const before=payload();
+  if(id){remote=await(await call(`drive/v3/files/${id}?alt=media`)).text();if(remote)merge(JSON.parse(remote))}
+  else id=(await(await call('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'polyglot-family-sync.json'})})).json()).id;
+  const now=payload();
+  if(now!==remote)await call(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:now});
+  synced=now;await write(JSON.stringify(S));
+  if(now!==before&&!V.edit&&['lib','path','voc'].includes(V.tab))render()}
+ catch(e){msg='☁️ Fehler, antippen'}
+ busy=false;cloud(msg);if(again){again=false;syncNow()}}
+load().then(v=>{try{Object.assign(S,JSON.parse(v||'{}'))}catch(e){}if(!S.own)Object.values(S.cards).forEach(c=>{if(c.srs.gemeinsam)c.srs.Ich=c.srs.gemeinsam});S.me='Ich';S.own=true;S.gone={es:1,en:1,fr:1,...S.gone};purge();render();gsi();syncNow();document.addEventListener('visibilitychange',()=>syncNow());navigator.storage?.persist?.()});
 </script></body></html>
