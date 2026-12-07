@@ -30,8 +30,10 @@ button.on{background:var(--brand);border-color:var(--edge);color:#fff}
 .stone{border:0}.stone:active{border:0}progress{height:18px}
 #tabs{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:8px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px));background:var(--page);border-top:2px solid var(--line);z-index:5}
 #tabs button{flex:1;max-width:180px;padding:6px 2px;font-size:14px}#insp{bottom:84px}
+#streak{font-size:20px}.week{display:flex;gap:8px;text-align:center}.week span{flex:1}
+#ring{width:34px;height:34px;border-radius:50%;-webkit-mask:radial-gradient(circle,#0000 52%,#000 55%)}
 </style></head><body>
-<header><h1>Polyglot</h1></header><div id="warn" class="box" hidden>Speichern ist in diesem Browser blockiert. Exportiere deine Daten, bevor du die Seite schließt.</div><main id="app"></main><nav id="tabs" aria-label="Hauptmenü"></nav>
+<header><h1>Polyglot</h1><span id="ring" role="img"></span><b id="streak"></b></header><div id="warn" class="box" hidden>Speichern ist in diesem Browser blockiert. Exportiere deine Daten, bevor du die Seite schließt.</div><main id="app"></main><nav id="tabs" aria-label="Hauptmenü"></nav>
 <script>/**
  * @licstart The following is the entire license notice for the
  * JavaScript code in this page
@@ -83,22 +85,7 @@ async function load(){try{const db=await idb(),v=await new Promise((res,rej)=>{c
 const warn=on=>document.getElementById('warn').hidden=!on;
 async function write(v){try{const db=await idb();await new Promise((res,rej)=>{const t=db.transaction('s','readwrite');t.objectStore('s').put(v,'state');t.oncomplete=res;t.onerror=t.onabort=()=>rej(t.error)});warn(false)}catch(e){try{localStorage.setItem('polyglot',v);warn(false)}catch(x){warn(true)}}}
 const ch=(title,text,q,a,de,why)=>({title,text,quiz:q?[{q,a,de,why}]:[]});
-// Antworten: die erste ist richtig, angezeigt wird gemischt
-const seed=[
-{id:'es',lang:'es-ES',title:'El Misterio del Faro',ch:[
-ch('La luz','Ana vive cerca del mar. Cada noche mira el viejo faro. Hoy la luz no brilla.','¿Qué pasa hoy?',['La luz no brilla','El mar desaparece','Ana se va'],'Was passiert heute?','«Hoy la luz no brilla.»'),
-ch('La llave','Ana camina hasta la puerta. En el suelo encuentra una llave pequeña. Dentro escucha un ruido.','¿Qué encuentra Ana?',['Una llave','Un libro','Un barco'],'Was findet Ana?','Sie findet einen kleinen Schlüssel.')]},
-{id:'en',lang:'en-GB',title:"The Clockmaker's Secret",ch:[
-ch('The shop','The old clockmaker opened his shop at dawn. One clock was running backwards.','What was strange?',['A clock ran backwards','The shop was gone','It was midnight'],'Was war seltsam?','One clock was running backwards.'),
-ch('The note','Inside the clock he found a folded note. It said that time keeps every promise.','Where was the note?',['Inside the clock','Under the door','In a book'],'Wo war der Zettel?','Inside the clock.')]},
-{id:'fr',lang:'fr-FR',title:'Le Café de la Gare',ch:[
-ch('Le matin','Chaque matin, Louis boit un café à la gare. Aujourd’hui, une femme oublie sa valise.','Qu’est-ce que la femme oublie ?',['Sa valise','Son café','Son billet'],'Was vergisst die Frau?','Elle oublie sa valise.'),
-ch('La lettre','Louis ouvre la valise. Il trouve une lettre avec son nom.','Que trouve Louis ?',['Une lettre','Une clé','Un chapeau'],'Was findet Louis?','Une lettre avec son nom.')]}];
-const dict={};
-('vive=wohnt;cerca=nahe;mar=Meer;cada=jede;noche=Nacht;mira=betrachtet;viejo=alt;faro=Leuchtturm;hoy=heute;luz=Licht;brilla=leuchtet;camina=geht;puerta=Tür;suelo=Boden;encuentra=findet;llave=Schlüssel;pequeña=klein;dentro=drinnen;escucha=hört;ruido=Geräusch;'+
-'old=alt;clockmaker=Uhrmacher;opened=öffnete;shop=Laden;dawn=Morgengrauen;clock=Uhr;running=laufend;backwards=rückwärts;inside=in;found=fand;folded=gefaltet;note=Zettel;time=Zeit;keeps=hält;every=jedes;promise=Versprechen;'+
-'chaque=jeden;matin=Morgen;boit=trinkt;gare=Bahnhof;femme=Frau;oublie=vergisst;valise=Koffer;ouvre=öffnet;trouve=findet;lettre=Brief;nom=Name').split(';').forEach(p=>{const[k,v]=p.split('=');dict[k]=v});
-let S={books:seed,cards:{},done:{},me:'Ich',own:true};
+let S={books:[],cards:{},done:{},me:'Ich',own:true};
 let V={tab:'lib'},R=null;
 const $=s=>document.querySelector(s),save=()=>write(JSON.stringify(S));
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -112,17 +99,18 @@ const btn=(a,label,v='',on)=>`<button data-a="${a}" data-v="${esc(v)}" class="${
 const mark=(s,w)=>s.split(/(\p{L}+)/u).map(p=>p.toLowerCase()===w.toLowerCase()?'<mark>'+esc(p)+'</mark>':esc(p)).join('');
 function say(t,rate=.95){if(!window.speechSynthesis)return alert('Sprachausgabe wird hier nicht unterstützt.');speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=book().lang;u.rate=rate;speechSynthesis.speak(u)}
 const speakUI=t=>`<p>${btn('say','Anhören',t)} ${btn('slow','Langsam',t)} ${btn('rec','Nachsprechen',t)}</p><div class="res"></div>`;
-function listen(target,out){
- const self=`<p><small>Spracherkennung nicht verfügbar. Anhören, vergleichen und selbst bewerten:</small><br>${btn('self','Richtig ausgesprochen','1')} ${btn('self','Nochmal üben','')}</p>`;
- const C=window.SpeechRecognition||window.webkitSpeechRecognition;if(!C)return out.innerHTML=self;
- const r=new C();r.lang=book().lang;out.textContent='Sprich jetzt …';
- r.onresult=e=>{const a=norm(target),b=norm(e.results[0][0].transcript);
+function score(target,said){const a=norm(target),b=norm(said);
   const L=Array.from({length:a.length+1},()=>Array(b.length+1).fill(0));
   for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)L[i][j]=a[i]===b[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
   const cls=a.map(()=>'r'),used=[];let i=0,j=0;
   while(i<a.length&&j<b.length){if(a[i]===b[j]){cls[i]='g';used[j]=1;i++;j++}else if(L[i+1][j]>=L[i][j+1])i++;else j++}
   a.forEach((w,i)=>{if(cls[i]==='r'){const k=b.findIndex((x,k)=>x===w&&!used[k]);if(k>=0){used[k]=1;cls[i]='o'}}});
-  out.innerHTML=`<b>${Math.round(100*cls.filter(c=>c!=='r').length/(a.length||1))} %</b> `+a.map((w,i)=>`<span class="${cls[i]}">${esc(w)}</span>`).join(' ')};
+  return `<b>${Math.round(100*cls.filter(c=>c!=='r').length/(a.length||1))} %</b> `+a.map((w,i)=>`<span class="${cls[i]}">${esc(w)}</span>`).join(' ')}
+function listen(target,out){
+ const self=`<p><small>Spracherkennung nicht verfügbar. Anhören, vergleichen und selbst bewerten:</small><br>${btn('self','Richtig ausgesprochen','1')} ${btn('self','Nochmal üben','')}</p>`;
+ const C=window.SpeechRecognition||window.webkitSpeechRecognition;if(!C)return out.innerHTML=self;
+ const r=new C();r.lang=book().lang;out.textContent='Sprich jetzt …';
+ r.onresult=e=>out.innerHTML=score(target,e.results[0][0].transcript);
  r.onerror=()=>out.innerHTML=self;try{r.start()}catch(e){out.innerHTML=self}
 }
 function cloze(c){const words=[...new Set(c.text.match(/\p{L}{5,}/gu)||[])];
@@ -131,65 +119,93 @@ function render(){
  const area=V.tab==='voc'||V.voc?'voc':V.tab==='imp'||V.tab==='acc'?V.tab:'lib';
  $('#tabs').innerHTML=btn('tab','📚 Lernen','lib',area==='lib')+btn('tab','🃏 Vokabeln','voc',area==='voc')+btn('tab','➕ Import','imp',area==='imp')+btn('tab','👤 Konto','acc',area==='acc');
  let h='';
- if(V.tab==='lib')h=S.books.map(b=>`<div class="box"><h2>${esc(b.title)}</h2><small>${b.lang}, ${b.ch.length} Kapitel</small><p>${btn('open','Lesen',b.id)}</p></div>`).join('');
+ if(V.tab==='lib')h=!S.books.length?`<div class="box"><h2>Noch keine Bücher</h2><p>Importiere ein PDF oder einen Text.</p>${btn('tab','Buch hinzufügen','imp')}</div>`:S.books.map(b=>`<div class="box"><h2>${esc(b.title)}</h2><small>${b.lang}, ${b.ch.length} Kapitel</small><p>${btn('open','Lesen',b.id)}</p></div>`).join('');
  else if(V.tab==='imp')h=`<div class="box"><h2>Buch hinzufügen</h2><p><input id="t" class="wide" placeholder="Titel"></p><p><select id="l"><option value="es-ES">Spanisch<option value="en-GB">Englisch<option value="fr-FR">Französisch<option value="it-IT">Italienisch<option value="pt-PT">Portugiesisch</select> <input type="file" id="f" accept=".txt,.pdf"></p><p>PDF: von Seite <input id="von" type="number" min="1" value="1" size="4"> bis <input id="bis" type="number" min="1" placeholder="Ende" size="4"> ${btn('read','Seiten neu auslesen')}</p><p><select id="split"><option value="auto">Kapitel automatisch erkennen<option value="page">Jede PDF-Seite ein Kapitel<option value="one">Alles als ein Kapitel</select></p><p id="stat"></p><textarea id="x" rows="8" placeholder="Text einfügen oder PDF-/.txt-Datei wählen. Du kannst ihn vor dem Speichern bearbeiten."></textarea>${btn('add','Buch speichern')}</div>`;
  else if(V.tab==='acc'){const n=Object.keys(S.cards),d=Object.keys(S.done).filter(k=>k.startsWith('Ich')).length;
-  h=`<h2>${S.name?'Hallo, '+esc(S.name):'Dein Konto'}</h2><div class="box"><p>📚 ${S.books.length} Bücher<br>🃏 ${n.length} Vokabeln<br>✅ ${d} Kapitel geschafft</p><input id="name" class="wide" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.name||'')}"></div>
+  h=`<h2>${S.name?'Hallo, '+esc(S.name):'Dein Konto'}</h2>${streakBox()}<div class="box"><p>📚 ${S.books.length} Bücher<br>🃏 ${n.length} Vokabeln<br>✅ ${d} Kapitel geschafft</p><input id="name" class="wide" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.name||'')}"><p>Tagesziel: <input id="goal" type="number" min="1" max="200" value="${S.goal||10}"> Karten (oder 1 Kapitel). Heute: ${Math.round(goal()*100)} %</p></div>
   <div class="box"><h2>Google-Drive-Sync</h2><p>Hält deine Geräte auf demselben Stand.</p><p><input id="cid" class="wide" placeholder="Google OAuth Client-ID" value="${esc(S.cid||'')}"></p>${btn('drive','Jetzt synchronisieren')}</div>
   <div class="box"><h2>Sicherung</h2><p>${btn('export','Datei exportieren')}</p>Importieren: <input type="file" id="j" accept=".json"></div>`}
  else if(V.tab==='voc')h='<h2>Vokabeln</h2>'+S.books.map(b=>{const a=Object.entries(S.cards).filter(([id])=>id.startsWith(b.id+'|')).map(x=>x[1]),d=a.filter(k=>srs(k).due<=Date.now()).length;return `<div class="box"><h3>${esc(b.title)}</h3><p>${a.length} Wörter, ${d} fällig</p>${btn('deck',d?'Jetzt üben':'Deck öffnen',b.id)}</div>`}).join('');
  else if(V.tab==='path'){const b=book(),n=b.ch.filter((x,i)=>isDone(i)).length,cur=b.ch.findIndex((x,i)=>!isDone(i));
-  h=`<p>${btn('tab','← Bibliothek','lib')} ${btn('deck','Vokabeln',b.id)}</p><h2>${esc(b.title)}</h2><progress max="${b.ch.length}" value="${n}"></progress><small>${n} von ${b.ch.length} Kapiteln geschafft</small><div class="path">`+b.ch.map((x,i)=>`<div class="step" style="transform:translateX(${[0,55,85,55,0,-55,-85,-55][i%8]}px)"><button class="stone ${isDone(i)?'done':i===cur?'cur':''}" data-a="step" data-v="${i}" aria-label="${esc(x.title)}" ${isDone(i)||i===cur||isDone(i-1)?'':'disabled'}>${isDone(i)?'✓':i+1}</button><small>${esc(x.title)}</small></div>`).join('')+(cur<0?'<h3>🏆 Buch geschafft!</h3>':'')+'</div>'}
+  h=`<p>${btn('tab','← Bibliothek','lib')} ${btn('deck','Vokabeln',b.id)} ${S.mark?.[b.id]?btn('resume','🔖 Weiterlesen: Kapitel '+(S.mark[b.id].c+1)):''}</p>${V.edit?`<p><input id="title" class="wide" aria-label="Buchtitel" value="${esc(b.title)}"></p>${btn('retitle','Speichern')} ${btn('path','Abbrechen')}`:`<h2>${esc(b.title)}</h2>${btn('edit','✏️ Titel ändern')}`}<progress max="${b.ch.length}" value="${n}"></progress><small>${n} von ${b.ch.length} Kapiteln geschafft</small><div class="path">`+b.ch.map((x,i)=>`<div class="step" style="transform:translateX(${[0,55,85,55,0,-55,-85,-55][i%8]}px)"><button class="stone ${isDone(i)?'done':i===cur?'cur':''}" data-a="step" data-v="${i}" aria-label="${esc(x.title)}" ${isDone(i)||i===cur||isDone(i-1)?'':'disabled'}>${isDone(i)?'✓':i+1}</button><small>${esc(x.title)}</small></div>`).join('')+(cur<0?'<h3>🏆 Buch geschafft!</h3>':'')+'</div>'+btn('delbook','🗑️ Buch löschen')}
  else{const b=book(),c=chap();
-  h=V.voc?`<p>${btn('tab','← Alle Decks','voc')}</p><h2>${esc(b.title)}</h2>`:`<h2>${esc(b.title)}</h2><h3>${esc(c.title)}</h3><p>${btn('path','← Pfad')} `+[['read','Lesen'],['speak','Vorlesen'],['quiz','Fragen']].map(m=>btn('mode',m[1],m[0],V.mode===m[0])).join(' ')+'</p>';
+  h=V.voc?`<p>${btn('tab','← Alle Decks','voc')}</p><h2>${esc(b.title)}</h2>`:`<h2>${esc(b.title)}</h2><h3>${esc(c.title)}</h3><p>${btn('path','← Pfad')} `+[['read','Lesen'],['speak','Vorlesen'],['quiz','Fragen'],['hear','Hören']].map(m=>btn('mode',m[1],m[0],V.mode===m[0])).join(' ')+'</p>';
   if(V.mode==='read')h+='<div class="box text">'+sents(c.text).map((s,i)=>s.split(/(\p{L}+(?:['’]\p{L}+)*)/u).map((p,j)=>{if(!(j%2))return esc(p);const k=S.cards[key(p)];return `<span class="w ${V.word===p?'sel':k?(srs(k).rep>=2?'known':'deck'):''}" tabindex="0" data-a="word" data-v="${esc(p)}" data-s="${i}">${esc(p)}</span>`}).join('')).join(' ')+'</div>';
   if(V.mode==='read'&&V.word){const w=V.word,s=sents(c.text)[V.s],k=S.cards[key(w)];
-   h+=`<div class="box" id="insp"><h3>${esc(w)}</h3><small>Grundform und Übersetzung kannst du anpassen.</small><p><input id="lem" value="${esc(k?k.lemma:w.toLowerCase())}" aria-label="Grundform"> <input id="tr" value="${esc(k?k.tr:dict[w.toLowerCase()]||'')}" placeholder="Deutsch" aria-label="Übersetzung"> <input id="pos" value="${esc(k?k.pos:'')}" placeholder="Wortart / Grammatik" aria-label="Wortart"></p><p>${mark(s,w)}</p>${speakUI(s)}${btn('say','Wort anhören',w)} ${btn('keep','Im Deck speichern')}</div>`}
+   h+=`<div class="box" id="insp"><h3>${esc(w)}</h3><small>Grundform und Übersetzung kannst du anpassen.</small><p><input id="lem" value="${esc(k?k.lemma:w.toLowerCase())}" aria-label="Grundform"> <input id="tr" value="${esc(k?k.tr:'')}" placeholder="Deutsch" aria-label="Übersetzung"> <input id="pos" value="${esc(k?k.pos:'')}" placeholder="Wortart / Grammatik" aria-label="Wortart"></p><p>${mark(s,w)}</p>${speakUI(s)}${btn('say','Wort anhören',w)} ${btn('keep','Im Deck speichern')}</div>`}
   if(V.mode==='read'&&!c.quiz.length&&!cloze(c).length)h+=btn('finish','Kapitel abschließen');
   if(V.mode==='speak'){const ss=sents(c.text),i=V.s%ss.length;h+=ss.map((x,n)=>btn('sent',n+1,n,n===i)).join(' ')+`<div class="box"><p class="text">${esc(ss[i])}</p>${speakUI(ss[i])}</div>`}
   if(V.mode==='quiz'){V.q=V.q||(c.quiz.length?c.quiz:cloze(c)).map(q=>({...q,opts:[...q.a].sort(()=>Math.random()-.5)}));
    h+=V.q.map((q,n)=>`<div class="box"><p class="text">${esc(q.q)}</p>${btn('say','Vorlesen',q.q)}<details><summary>DE Hilfe</summary>${esc(q.de)}</details><p>${q.opts.map(o=>btn('ans',esc(o),n+'|'+o,q.pick===o)).join(' ')}</p>${q.pick?`<p class="${q.pick===q.a[0]?'g':'o'}">${q.pick===q.a[0]?'Richtig.':'Richtig wäre: '+esc(q.a[0])+'.'} ${esc(q.why)}</p>`:''}</div>`).join('')||'<p>Für dieses Kapitel ist der Text zu kurz für Fragen.</p>'}
   if(V.mode==='quiz'&&isDone(V.c))h+=`<p class="g">Kapitel geschafft.</p>`+btn('path','Weiter auf dem Pfad');
-  if(V.mode==='cards'){const all=Object.entries(S.cards).filter(([k])=>k.startsWith(V.book+'|')),due=all.filter(([,k])=>srs(k).due<=Date.now());R=due[0];
-   if(R){const k=R[1];h+=`<div class="box"><small>${due.length} fällig</small><h2>${esc(k.word)}</h2>${speakUI(k.word)}`+(V.flip?`<p><b>${esc(k.tr||'(ohne Übersetzung)')}</b> <small>${esc(k.lemma+' '+k.pos)}</small></p><p>${mark(k.s,k.word)}</p>${speakUI(k.s)}${['Nochmal','Schwer','Gut','Leicht'].map((l,i)=>btn('rate',l,i+1)).join(' ')}`:btn('flip','Antwort zeigen'))+'</div>'}
+  if(V.mode==='hear'){const ss=sents(c.text),i=V.s%ss.length;h+=ss.map((x,n)=>btn('sent',n+1,n,n===i)).join(' ')+`<div class="box"><p>Hör zu und schreib den Satz mit.</p>${btn('say','🔊 Anhören',ss[i])} ${btn('slow','Langsam',ss[i])}<p><textarea id="dict" aria-label="Dein Satz"></textarea></p>${btn('check','Prüfen',ss[i])}<div id="out"></div></div>`}
+  if(V.mode==='cards'){const all=Object.entries(S.cards).filter(([k])=>k.startsWith(V.book+'|')),due=all.filter(([,k])=>srs(k).due<=Date.now());R=due[0];h+=btn('write','✍️ Schreibmodus','',V.write);
+   if(R&&V.write&&!V.flip){const k=R[1];h+=`<div class="box"><small>${due.length} fällig</small><h2>${esc(k.tr||'Welches Wort fehlt?')}</h2>${k.tr?'':'<p>'+esc(k.s.replace(k.word,'_____'))+'</p>'}<p><input id="ans" class="wide" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Wort in der Fremdsprache"></p>${btn('typed','Prüfen')}</div>`}
+   else if(R){const k=R[1];if(V.write)h+=`<p class="${V.typed===k.word.toLowerCase()?'g':'o'}">${V.typed===k.word.toLowerCase()?'Richtig!':'Noch nicht ganz. Deine Antwort: '+esc(V.typed||'')}</p>`;h+=`<div class="box"><small>${due.length} fällig</small><h2>${esc(k.word)}</h2>${speakUI(k.word)}`+(V.flip?`<p><b>${esc(k.tr||'(ohne Übersetzung)')}</b> <small>${esc(k.lemma+' '+k.pos)}</small></p><p>${mark(k.s,k.word)}</p>${speakUI(k.s)}${['Nochmal','Schwer','Gut','Leicht'].map((l,i)=>btn('rate',l,i+1)).join(' ')}`:btn('flip','Antwort zeigen'))+'</div>'}
    else h+=`<p>${all.length?'Gerade ist keine Karte fällig.':'Noch keine Vokabeln. Tippe beim Lesen auf ein Wort und speichere es.'}</p>`;
-   h+=`<input id="find" class="wide" placeholder="Karten durchsuchen">`+all.map(([id,k])=>`<div class="box item">${esc(k.word)}: ${esc(k.tr)} ${btn('del','Löschen',id)}</div>`).join('')}
+   if(!V.write)h+=`<input id="find" class="wide" placeholder="Karten durchsuchen">`+all.map(([id,k])=>`<div class="box item">${esc(k.word)}: ${esc(k.tr)} ${btn('del','Löschen',id)}</div>`).join('')}
  }
  $('#app').innerHTML=h;
+ $('#streak').textContent='🔥 '+streak();
+ $('#ring').style.background=`conic-gradient(var(--ok) ${goal()*360}deg,var(--line) 0)`;$('#ring').setAttribute('aria-label','Tagesziel '+Math.round(goal()*100)+' %');
+ if(V.jump){V.jump=false;$(`.w[data-s="${V.s}"]`)?.scrollIntoView({block:'center'})}
+ if(V.word&&V.mode==='read')translate();
  if(V.tab==='path')$('.cur')?.scrollIntoView({block:'nearest'});
 }
+const dayKey=(back=0)=>{const d=new Date();d.setDate(d.getDate()-back);return d.toLocaleDateString('sv')};
+const today=()=>S.log?.[dayKey()]||{c:0,k:0};
+const act=chapter=>{(S.days=S.days||{})[dayKey()]=1;const l={...today()};chapter?l.k=1:l.c++;(S.log=S.log||{})[dayKey()]=l};
+const goal=()=>today().k?1:Math.min(1,today().c/(S.goal||10));
+function streak(){const d=S.days||{};let i=d[dayKey()]?0:1,n=0;while(d[dayKey(i++)])n++;return n}
+function best(){let max=0,n=0,last;Object.keys(S.days||{}).sort().forEach(k=>{const t=Date.parse(k);n=t-last===864e5?n+1:1;last=t;max=Math.max(max,n)});return max}
+const streakBox=()=>`<div class="box"><h2>🔥 ${streak()} ${streak()===1?'Tag':'Tage'} in Folge</h2><p>${(S.days||{})[dayKey()]?'Heute schon geschafft.':'Wiederhole heute eine Karte oder schließe ein Kapitel ab.'}</p><div class="week">${[6,5,4,3,2,1,0].map(i=>{const k=dayKey(i);return `<span>${new Date(k+'T12:00').toLocaleDateString('de',{weekday:'short'})}<br>${(S.days||{})[k]?'🔥':'○'}</span>`}).join('')}</div><small>Längste Serie: ${best()}</small></div>`;
 const isDone=i=>!!S.done[S.me+V.book+i];
-function rate(q){const k=R[1],p={...srs(k)},n=p.rep;
+function rate(q){act();const k=R[1],p={...srs(k)},n=p.rep;
  if(q===1){p.rep=0;p.ef-=.2;p.int=0}else{
   if(q===2){p.int=n?p.int*1.2:.5;p.ef-=.15}
   if(q===3)p.int=n===0?1:n===1?4:p.int*p.ef;
   if(q===4){p.int=n===0?3:n===1?7:p.int*p.ef*1.3;p.ef+=.15}
   p.rep++}
- p.ef=Math.max(1.3,p.ef);p.t=Date.now();p.due=p.t+(q===1?30000:p.int*864e5);k.srs[who()]=p;V.flip=false;save()}
+ p.ef=Math.max(1.3,p.ef);p.t=Date.now();p.due=p.t+(q===1?30000:p.int*864e5);k.srs[who()]=p;V.flip=false;V.typed=null;save()}
 function merge(d){
  if(!Array.isArray(d.books)||!d.cards)throw 0;
- d.books.forEach(b=>{if(!S.books.some(x=>x.id===b.id))S.books.push(b)});
+ S.gone={...S.gone,...d.gone};
+ for(const[k,l]of Object.entries(d.log||{})){const m=(S.log=S.log||{})[k]||{c:0,k:0};S.log[k]={c:Math.max(m.c,l.c),k:m.k||l.k}}
+ d.books.forEach(b=>{const m=S.books.find(x=>x.id===b.id);if(!m)S.books.push(b);else if((b.tt||0)>(m.tt||0))Object.assign(m,{title:b.title,tt:b.tt})});
  for(const[id,c]of Object.entries(d.cards)){const m=S.cards[id];if(!m){S.cards[id]=c;continue}
   for(const[u,p]of Object.entries(c.srs))if(!m.srs[u]||p.t>m.srs[u].t)m.srs[u]=p}
- Object.assign(S.done,d.done)}
+ Object.assign(S.done,d.done);S.days={...S.days,...d.days};purge()}
+function purge(){const g=S.gone||{};S.books=S.books.filter(b=>!g[b.id]);for(const id in S.cards)if(g[id.split('|')[0]])delete S.cards[id];for(const id in g){for(const k in S.done)if(k.startsWith('Ich'+id))delete S.done[k];delete S.mark?.[id]}}
+const found={};
+async function translate(){const el=$('#tr'),lang=book().lang.slice(0,2),w=V.word.toLowerCase(),key=lang+'|'+w;if(!el||el.value)return;el.placeholder='Übersetze …';
+ try{if(!found[key]){const d=await(await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(w)}&langpair=${lang}|de`)).json();if(+d.responseStatus!==200)throw 0;found[key]=d.responseData.translatedText}
+  if(!el.value)el.value=found[key]}catch(e){el.placeholder='Bitte selbst eintragen'}}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const{a,v}=el.dataset;
  if(a==='say'||a==='slow')return say(v,a==='slow'?.72:.95);
  if(a==='rec')return listen(v,el.parentNode.nextElementSibling);
  if(a==='read')return readFile();
  if(a==='drive')return drive();
+ if(a==='check')return $('#out').innerHTML=score(v,$('#dict').value);
+ if(a==='delbook'&&!el.dataset.sure){el.dataset.sure=1;el.textContent='Wirklich löschen, samt Vokabeln?';return}
  if(a==='self')return el.parentNode.textContent=v?'Gut gemacht.':'Hör noch einmal hin und wiederhole.';
- if(a==='export'){const u=URL.createObjectURL(new Blob([JSON.stringify({books:S.books,cards:S.cards,done:S.done})],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='polyglot-backup.json';l.click();return}
+ if(a==='export'){const u=URL.createObjectURL(new Blob([JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log})],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='polyglot-backup.json';l.click();return}
  if(a==='tab')V={tab:v};
  if(a==='open')V={tab:'path',book:v,c:0};
  if(a==='path')V={tab:'path',book:V.book,c:0};
- if(a==='step')V={tab:'book',book:V.book,c:+v,s:0,mode:'read'};
+ if(a==='edit')V.edit=true;
+ if(a==='retitle'){const t=$('#title').value.trim();if(!t)return;Object.assign(book(),{title:t,tt:Date.now()});V.edit=false}
+ if(a==='step'){S.mark=S.mark||{};if(S.mark[V.book]?.c!==+v)S.mark[V.book]={c:+v,s:0};V={tab:'book',book:V.book,c:+v,s:0,mode:'read'}}
  if(a==='deck')V={tab:'book',book:v,c:0,s:0,mode:'cards',voc:true};
- if(a==='finish'){S.done[S.me+V.book+V.c]=1;V={tab:'path',book:V.book,c:0}}
+ if(a==='finish'){act(1);S.done[S.me+V.book+V.c]=1;V={tab:'path',book:V.book,c:0}}
  if(a==='mode'){V.mode=v;V.word=V.q=V.flip=null;V.s=0}
- if(a==='word'){V.word=v;V.s=+el.dataset.s}
+ if(a==='word'){V.word=v;V.s=+el.dataset.s;(S.mark=S.mark||{})[V.book]={c:V.c,s:V.s}}
+ if(a==='write'){V.write=!V.write;V.flip=false}
+ if(a==='typed'){V.typed=$('#ans').value.trim().toLowerCase();V.flip=true}
+ if(a==='delbook'){(S.gone=S.gone||{})[V.book]=1;purge();V={tab:'lib'}}
+ if(a==='resume'){const m=S.mark[V.book];V={tab:'book',book:V.book,c:m.c,s:m.s,mode:'read',jump:true}}
  if(a==='sent')V.s=+v;
  if(a==='keep'){const id=key(V.word),o=S.cards[id];S.cards[id]={word:V.word,lemma:$('#lem').value,tr:$('#tr').value,pos:$('#pos').value,s:sents(chap().text)[V.s],by:o?o.by:S.me,srs:o?o.srs:{}};V.word=null}
- if(a==='ans'){const[n,o]=v.split('|');V.q[n].pick=o;if(V.q.every(q=>q.pick===q.a[0]))S.done[S.me+V.book+V.c]=1}
+ if(a==='ans'){const[n,o]=v.split('|');V.q[n].pick=o;if(V.q.every(q=>q.pick===q.a[0])){S.done[S.me+V.book+V.c]=1;act(1)}}
  if(a==='flip')V.flip=true;
  if(a==='rate')rate(+v);
  if(a==='del'&&el.textContent==='Löschen'){el.textContent='Wirklich löschen?';return}
@@ -203,6 +219,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.c
 document.addEventListener('input',e=>{if(e.target.id==='find')document.querySelectorAll('.item').forEach(x=>x.hidden=!x.textContent.toLowerCase().includes(e.target.value.toLowerCase()))});
 document.addEventListener('change',async e=>{const t=e.target,f=t.files&&t.files[0];
  if(t.id==='c'){V.c=+t.value;V.s=0;V.word=V.q=V.flip=null;render()}
+ if(t.id==='goal'){S.goal=Math.max(1,+t.value||10);save();render()}
  if(t.id==='name'){S.name=t.value.trim();save();render()}
  if(t.id==='f'&&f)readFile();
  if(t.id==='j'&&f){try{merge(JSON.parse(await f.text()));save();alert('Abgleich abgeschlossen.')}catch(x){alert('Das ist keine gültige Polyglot-Datei.')}render()}});
@@ -223,7 +240,7 @@ async function drive(){const cid=$('#cid').value.trim();if(!cid)return alert('Bi
    let id=(await api('drive/v3/files?orderBy=createdTime&q='+q)).files[0]?.id;
    if(id){const x=await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`,{headers:{Authorization:'Bearer '+r.access_token}});if(!x.ok)throw Error('Drive-Fehler '+x.status);const t=await x.text();if(t)merge(JSON.parse(t))}
    else id=(await api('drive/v3/files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'polyglot-family-sync.json'})})).id;
-   await api(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({books:S.books,cards:S.cards,done:S.done})});
+   await api(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log})});
    save();render();alert('Synchronisiert.')}catch(e){alert('Sync fehlgeschlagen: '+e.message)}}}).requestAccessToken()}
-load().then(v=>{try{Object.assign(S,JSON.parse(v||'{}'))}catch(e){}if(!S.own)Object.values(S.cards).forEach(c=>{if(c.srs.gemeinsam)c.srs.Ich=c.srs.gemeinsam});S.me='Ich';S.own=true;render();navigator.storage?.persist?.()});
+load().then(v=>{try{Object.assign(S,JSON.parse(v||'{}'))}catch(e){}if(!S.own)Object.values(S.cards).forEach(c=>{if(c.srs.gemeinsam)c.srs.Ich=c.srs.gemeinsam});S.me='Ich';S.own=true;S.gone={es:1,en:1,fr:1,...S.gone};purge();render();navigator.storage?.persist?.()});
 </script></body></html>
