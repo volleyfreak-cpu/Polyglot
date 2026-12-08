@@ -33,6 +33,7 @@ button.on{background:var(--brand);border-color:var(--edge);color:#fff}
 #streak{font-size:20px}.week{display:flex;gap:8px;text-align:center}.week span{flex:1}
 #ring{width:34px;height:34px;border-radius:50%;-webkit-mask:radial-gradient(circle,#0000 52%,#000 55%)}
 .box.text{max-width:34em;margin-inline:auto;line-height:1.8;padding:24px;font-weight:400}.text p{margin:0 0 1.1em}
+.w.now{background:var(--mark);color:#182544}.de{font-size:13px;padding:0 8px;opacity:.7}.text small.res{display:block}
 </style></head><body>
 <header><h1>Polyglot</h1><button id="cloud" data-a="drive" hidden></button><span id="ring" role="img"></span><b id="streak"></b></header><div id="warn" class="box" hidden>Speichern ist in diesem Browser blockiert. Exportiere deine Daten, bevor du die Seite schließt.</div><main id="app"></main><nav id="tabs" aria-label="Hauptmenü"></nav>
 <script>/**
@@ -110,22 +111,52 @@ function score(target,said){const a=norm(target),b=norm(said);
   return `<b>${Math.round(100*cls.filter(c=>c!=='r').length/(a.length||1))} %</b> `+a.map((w,i)=>`<span class="${cls[i]}">${esc(w)}</span>`).join(' ')}
 function listen(target,out){
  const self=`<p><small>Spracherkennung nicht verfügbar. Anhören, vergleichen und selbst bewerten:</small><br>${btn('self','Richtig ausgesprochen','1')} ${btn('self','Nochmal üben','')}</p>`;
- const C=window.SpeechRecognition||window.webkitSpeechRecognition;if(!C)return out.innerHTML=self;
+ const C=window.SpeechRecognition||window.webkitSpeechRecognition;if(!C)return out.innerHTML='<p><b>Dieser Browser kann keine Spracherkennung. Probier Chrome oder Edge.</b></p>'+self;
  const r=new C();r.lang=book().lang;out.textContent='Sprich jetzt …';
  r.onresult=e=>out.innerHTML=score(target,e.results[0][0].transcript);
- r.onerror=()=>out.innerHTML=self;try{r.start()}catch(e){out.innerHTML=self}
+ const why={'not-allowed':'Mikrofon ist blockiert. Erlaube es über das Symbol links neben der Adresse.','service-not-allowed':'Dieser Browser oder die installierte App erlaubt keine Spracherkennung.','audio-capture':'Kein Mikrofon gefunden.','network':'Der Erkennungsdienst ist nicht erreichbar (Internet prüfen oder Chrome verwenden).','no-speech':'Ich habe nichts gehört. Tippe noch einmal auf Nachsprechen.','language-not-supported':'Diese Sprache wird hier nicht erkannt.'};
+ r.onerror=e=>out.innerHTML=`<p><b>${why[e.error]||'Fehler: '+esc(e.error)}</b></p>`+(e.error==='no-speech'?'':self);try{r.start()}catch(e){out.innerHTML=self}
 }
 function cloze(c){const words=[...new Set(c.text.match(/\p{L}{5,}/gu)||[])];
  return sents(c.text).map(s=>[s,(s.match(/\p{L}{5,}/gu)||[])[0]]).filter(x=>x[1]).slice(0,3).map(([s,w])=>({q:s.replace(w,'_____'),a:[w,...words.filter(x=>x!==w).sort(()=>Math.random()-.5).slice(0,2)],de:'Welches Wort fehlt?',why:s}))}
-function paras(ss,html){let n=0;return html.map((x,i)=>{const br=i&&(/^[—–]/.test(ss[i])||n>280);if(br)n=0;n+=ss[i].length;return(br?'</p><p>':' ')+x}).join('')}
-function render(){
+function paras(ss,html){const g=[];let n=0;ss.forEach((s,i)=>{if(!i||/^[—–]/.test(s)||n>280){g.push([[],[]]);n=0}n+=s.length;const x=g[g.length-1];x[0].push(html[i]);x[1].push(s)});
+ return g.map(([words,text])=>words.join(' ')+` <button class="de" data-a="para" data-v="${esc(text.join(' '))}" aria-label="Absatz auf Deutsch">🇩🇪</button><small class="res"></small>`).join('</p><p>')}
+const wordKey=w=>book().lang.slice(0,2)+'|'+w.toLowerCase();
+const isKnown=w=>!!S.known?.[wordKey(w)]?.v||(!!S.cards[key(w)]&&srs(S.cards[key(w)]).rep>=2);
+function percent(text){const words=[...new Set(clean(text).toLowerCase().match(/\p{L}+/gu)||[])];return words.length?Math.round(100*words.filter(isKnown).length/words.length):0}
+let playing=0;
+function stop(){playing=0;window.speechSynthesis?.cancel();document.querySelectorAll('.w.now').forEach(x=>x.classList.remove('now'))}
+function play(){if(!window.speechSynthesis)return alert('Sprachausgabe wird hier nicht unterstützt.');if(playing){stop();return render()}
+ const run=playing=Date.now(),ss=sents(chap().text),lang=book().lang,here=V;let i=0;speechSynthesis.cancel();
+ const next=()=>{if(playing!==run||V!==here||V.mode!=='read'||i>=ss.length){if(playing===run)stop();return}
+  document.querySelectorAll('.w').forEach(x=>x.classList.toggle('now',+x.dataset.s===i));document.querySelector('.w.now')?.scrollIntoView({block:'center',behavior:'smooth'});
+  const u=new SpeechSynthesisUtterance(ss[i++]);u.lang=lang;u.rate=S.rate||.9;u.onend=next;speechSynthesis.speak(u)};
+ document.querySelector('[data-a="play"]').textContent='⏹ Stopp';next()}
+// 4. Streak-Schutz
+const xp=()=>Object.values(S.log||{}).reduce((n,l)=>n+l.c*10,0)+Object.keys(S.done).length*50+Object.keys(S.cards).length*5;
+const spare=()=>xp()-Object.keys(S.bought||{}).length*200;
+const freezes=()=>Math.max(0,Object.keys(S.bought||{}).length-Object.keys(S.froze||{}).length);
+function thaw(){const d=S.days||{},gap=[];let i=1;while(!d[dayKey(i)]&&gap.length<=freezes())gap.push(dayKey(i++));
+ if(gap.length&&gap.length<=freezes()&&d[dayKey(i)]){gap.forEach(k=>{d[k]=1;(S.froze=S.froze||{})[k]=1});save()}}
+const BOOKS={
+fr:"Le Petit Prince;Saint-Exupéry;1;fp|Le Petit Nicolas;Sempé/Goscinny;1;l|Tobie Lolness;Timothée de Fombelle;2;af|No et moi;Delphine de Vigan;2;l|Un sac de billes;Joseph Joffo;2;g|L’Étranger;Albert Camus;3;p|Arsène Lupin, gentleman-cambrioleur;Maurice Leblanc;3;ka;1|Vingt mille lieues sous les mers;Jules Verne;4;as;1",
+es:"Manolito Gafotas;Elvira Lindo;1;l|Fray Perico y su borrico;Juan Muñoz Martín;1;a|Campos de fresas;Jordi Sierra i Fabra;2;lk|Finis Mundi;Laura Gallego;2;ga|Marina;Carlos Ruiz Zafón;3;kf|Memorias de Idhún;Laura Gallego;3;fa|Relato de un náufrago;Gabriel García Márquez;3;a|Crónica de una muerte anunciada;Gabriel García Márquez;4;kp",
+en:"Charlotte’s Web;E. B. White;1;l|Holes;Louis Sachar;2;ak|The Giver;Lois Lowry;2;sp|Wonder;R. J. Palacio;2;l|The Hobbit;J. R. R. Tolkien;3;fa|And Then There Were None;Agatha Christie;3;k|The Book Thief;Markus Zusak;3;g|The Time Machine;H. G. Wells;4;s;1",
+it:"Favole al telefono;Gianni Rodari;1;f|Marcovaldo;Italo Calvino;2;l|Io non ho paura;Niccolò Ammaniti;2;ka|Le avventure di Pinocchio;Carlo Collodi;2;fa;1|La solitudine dei numeri primi;Paolo Giordano;3;l|Il barone rampante;Italo Calvino;3;ap|Il nome della rosa;Umberto Eco;4;kg",
+pt:"A Menina do Mar;Sophia de Mello Breyner;1;f|Uma Aventura na Cidade;Magalhães e Alçada;1;ak|O Cavaleiro da Dinamarca;Sophia de Mello Breyner;2;ag|O Alquimista;Paulo Coelho;2;ap|Capitães da Areia;Jorge Amado;3;la|O Alienista;Machado de Assis;4;p;1|Dom Casmurro;Machado de Assis;4;l;1"};
+const opts=(list,sel)=>list.map(([v,n])=>`<option value="${v}" ${v==sel?'selected':''}>${n}</option>`).join('');
+function finder(){const p=S.pref||{l:'fr',n:2,i:''};return `<div class="box"><h2>🔎 Buch finden</h2><select id="pl" aria-label="Sprache">${opts([['fr','Französisch'],['es','Spanisch'],['en','Englisch'],['it','Italienisch'],['pt','Portugiesisch']],p.l)}</select> <select id="pn" aria-label="Niveau">${opts([[1,'A2'],[2,'B1'],[3,'B2'],[4,'C1']],p.n)}</select><p>${[['a','Abenteuer'],['f','Fantasy'],['k','Krimi'],['l','Alltag & Gefühle'],['g','Geschichte'],['s','Science-Fiction'],['p','Zum Nachdenken']].map(([v,n])=>`<label style="margin-right:12px;white-space:nowrap"><input type="checkbox" class="int" value="${v}" ${p.i.includes(v)?'checked':''}> ${n}</label>`).join(' ')}</p>${btn('suggest','Vorschläge zeigen')}<div id="sugg"></div></div>`}
+function suggest(){const p=S.pref={l:$('#pl').value,n:+$('#pn').value,i:[...document.querySelectorAll('.int:checked')].map(x=>x.value).join('')};save();
+ const have=S.books.map(b=>b.title.toLowerCase());
+ $('#sugg').innerHTML=BOOKS[p.l].split('|').map(x=>{const[t,by,n,tags,free]=x.split(';'),hits=[...tags].filter(c=>p.i.includes(c)).length;return{t,by,n:+n,free,score:hits*3-Math.abs(n-p.n)*2}}).filter(b=>Math.abs(b.n-p.n)<=1&&!have.includes(b.t.toLowerCase())).sort((a,b)=>b.score-a.score).slice(0,5).map(b=>`<p><b>${b.t}</b>, ${b.by}<br><small>etwa ${['A2','B1','B2','C1'][b.n-1]}${b.free?' · gemeinfrei, kostenlos erhältlich':''}</small> <a style="color:var(--sel)" target="_blank" rel="noopener" href="${b.free?'https://www.gutenberg.org/ebooks/search/?query=':'https://www.google.com/search?tbm=bks&q='}${encodeURIComponent(b.t+' '+b.by)}">Suchen</a></p>`).join('')||'<p>Dafür habe ich gerade keinen Vorschlag.</p>'}
+function render(){thaw();
  const area=V.tab==='voc'||V.voc?'voc':V.tab==='imp'||V.tab==='acc'?V.tab:'lib';
  $('#tabs').innerHTML=btn('tab','📚 Lernen','lib',area==='lib')+btn('tab','🃏 Vokabeln','voc',area==='voc')+btn('tab','➕ Import','imp',area==='imp')+btn('tab','👤 Konto','acc',area==='acc');
  let h='';
  if(V.tab==='lib')h=!S.books.length?`<div class="box"><h2>Noch keine Bücher</h2><p>Importiere ein PDF oder einen Text.</p>${btn('tab','Buch hinzufügen','imp')}</div>`:S.books.map(b=>`<div class="box"><h2>${esc(b.title)}</h2><small>${b.lang}, ${b.ch.length} Kapitel</small><p>${btn('open','Lesen',b.id)}</p></div>`).join('');
- else if(V.tab==='imp')h=`<div class="box"><h2>Buch hinzufügen</h2><p><input id="t" class="wide" placeholder="Titel"></p><p><select id="l"><option value="es-ES">Spanisch<option value="en-GB">Englisch<option value="fr-FR">Französisch<option value="it-IT">Italienisch<option value="pt-PT">Portugiesisch</select> <input type="file" id="f" accept=".txt,.pdf,.epub"></p><p><label><input type="checkbox" id="ocr"> Gescanntes PDF per OCR lesen (langsam, braucht Internet)</label></p><p>PDF: von Seite <input id="von" type="number" min="1" value="1" size="4"> bis <input id="bis" type="number" min="1" placeholder="Ende" size="4"> ${btn('read','Seiten neu auslesen')}</p><p><select id="split"><option value="auto">Kapitel automatisch erkennen<option value="page">Jede PDF-Seite / jedes EPUB-Kapitel einzeln<option value="one">Alles als ein Kapitel</select></p><p id="stat"></p><textarea id="x" rows="8" placeholder="Text einfügen oder PDF-/.txt-Datei wählen. Du kannst ihn vor dem Speichern bearbeiten."></textarea>${btn('add','Buch speichern')}</div>`;
+ else if(V.tab==='imp')h=finder()+`<div class="box"><h2>Buch hinzufügen</h2><p><input id="t" class="wide" placeholder="Titel"></p><p><select id="l"><option value="es-ES">Spanisch<option value="en-GB">Englisch<option value="fr-FR">Französisch<option value="it-IT">Italienisch<option value="pt-PT">Portugiesisch</select> <input type="file" id="f" accept=".txt,.pdf,.epub"></p><p><label><input type="checkbox" id="ocr"> Gescanntes PDF per OCR lesen (langsam, braucht Internet)</label></p><p>PDF: von Seite <input id="von" type="number" min="1" value="1" size="4"> bis <input id="bis" type="number" min="1" placeholder="Ende" size="4"> ${btn('read','Seiten neu auslesen')}</p><p><select id="split"><option value="auto">Kapitel automatisch erkennen<option value="page">Jede PDF-Seite / jedes EPUB-Kapitel einzeln<option value="one">Alles als ein Kapitel</select></p><p id="stat"></p><textarea id="x" rows="8" placeholder="Text einfügen oder PDF-/.txt-Datei wählen. Du kannst ihn vor dem Speichern bearbeiten."></textarea>${btn('add','Buch speichern')}</div>`;
  else if(V.tab==='acc'){const n=Object.keys(S.cards),d=Object.keys(S.done).filter(k=>k.startsWith('Ich')).length;
-  h=`<h2>${S.name?'Hallo, '+esc(S.name):'Dein Konto'}</h2>${streakBox()}${statsBox()}<div class="box"><p>📚 ${S.books.length} Bücher<br>🃏 ${n.length} Vokabeln<br>✅ ${d} Kapitel geschafft</p><input id="name" class="wide" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.name||'')}"><p>Tagesziel: <input id="goal" type="number" min="1" max="200" value="${S.goal||10}"> Karten (oder 1 Kapitel). Heute: ${Math.round(goal()*100)} %</p></div>
+  h=`<h2>${S.name?'Hallo, '+esc(S.name):'Dein Konto'}</h2>${streakBox()}<div class="box"><h2>🧊 Streak-Schutz: ${freezes()}</h2><p>Überbrückt automatisch einen verpassten Tag. Preis: 200 XP, du hast ${Math.max(0,spare())} XP übrig.</p>${btn('freeze','Für 200 XP kaufen')}</div>${statsBox()}<div class="box"><p>📚 ${S.books.length} Bücher<br>🃏 ${n.length} Vokabeln<br>✅ ${d} Kapitel geschafft</p><input id="name" class="wide" placeholder="Dein Name" aria-label="Dein Name" value="${esc(S.name||'')}"><p>Tagesziel: <input id="goal" type="number" min="1" max="200" value="${S.goal||10}"> Karten (oder 1 Kapitel). Heute: ${Math.round(goal()*100)} %</p></div>
   <div class="box"><h2>Google-Drive-Sync</h2><p>Hält deine Geräte auf demselben Stand.</p><p><input id="cid" class="wide" placeholder="Google OAuth Client-ID" value="${esc(S.cid||'')}"></p>${btn('drive','Verbinden & synchronisieren')}</div>
   <div class="box"><h2>Übersetzung</h2><p>Mit E-Mail-Adresse erlaubt MyMemory mehr Übersetzungen pro Tag (freiwillig).</p><input id="mail" type="email" class="wide" aria-label="E-Mail für MyMemory" value="${esc(S.mail||'')}"></div>
   <div class="box"><h2>Sicherung</h2><p>${btn('export','Datei exportieren')}</p>Importieren: <input type="file" id="j" accept=".json"></div>`}
@@ -135,17 +166,17 @@ function render(){
  else{const b=book(),c=chap();
   h=V.voc?`<p>${btn('tab','← Alle Decks','voc')}</p><h2>${esc(b.title)}</h2>`:`<h2>${esc(b.title)}</h2><h3>${esc(c.title)}</h3><p>${btn('path','← Pfad')} `+[['read','Lesen'],['speak','Vorlesen'],['quiz','Fragen'],['hear','Hören']].map(m=>btn('mode',m[1],m[0],V.mode===m[0])).join(' ')+'</p>';
   if(V.mode==='read'&&V.fix)h+=`<textarea id="fix" rows="20" aria-label="Kapiteltext">${esc(c.text)}</textarea>${btn('savefix','Speichern')} ${btn('nofix','Abbrechen')}`;
-  else if(V.mode==='read')h+=`<p>${btn('size','A−','-2')} ${btn('size','A+','2')} ${btn('fix','✏️ Text korrigieren')} ${btn('phrase','🔗 Phrase','',V.phrase)}${V.phrase?'<br><small>Tippe auf das erste und dann auf das letzte Wort.</small>':''}</p><div class="box text" style="font-size:${S.size||20}px"><p>`+paras(sents(c.text),sents(c.text).map((s,i)=>s.split(/(\p{L}+(?:['’]\p{L}+)*)/u).map((p,j)=>{if(!(j%2))return esc(p);const k=S.cards[key(p)];return `<span class="w ${V.word===p?'sel':k?(srs(k).rep>=2?'known':'deck'):''}" tabindex="0" data-a="word" data-v="${esc(p)}" data-s="${i}" data-j="${j}">${esc(p)}</span>`}).join('')))+'</p></div>';
+  else if(V.mode==='read')h+=`<p>${btn('play','▶ Kapitel vorlesen')} <label>Tempo <input id="rate" type="range" min="0.5" max="1.3" step="0.05" value="${S.rate||.9}"></label><br><small>Du kennst ${percent(c.text)} % der Wörter in diesem Kapitel.</small><br>${btn('size','A−','-2')} ${btn('size','A+','2')} ${btn('fix','✏️ Text korrigieren')} ${btn('phrase','🔗 Phrase','',V.phrase)}${V.phrase?'<br><small>Tippe auf das erste und dann auf das letzte Wort.</small>':''}</p><div class="box text" style="font-size:${S.size||20}px"><p>`+paras(sents(c.text),sents(c.text).map((s,i)=>s.split(/(\p{L}+(?:['’]\p{L}+)*)/u).map((p,j)=>{if(!(j%2))return esc(p);const k=S.cards[key(p)];return `<span class="w ${V.word===p?'sel':k?(srs(k).rep>=2?'known':'deck'):''}" tabindex="0" data-a="word" data-v="${esc(p)}" data-s="${i}" data-j="${j}">${esc(p)}</span>`}).join('')))+'</p></div>';
   if(V.mode==='read'&&V.word){const w=V.word,s=sents(c.text)[V.s],k=S.cards[key(w)];
-   h+=`<div class="box" id="insp"><div style="float:right">${btn('close','✕ Schließen')}</div><h3>${esc(w)}</h3><small>Grundform und Übersetzung kannst du anpassen.</small><p><input id="lem" value="${esc(k?k.lemma:w.toLowerCase())}" aria-label="Grundform"> <input id="tr" value="${esc(k?k.tr:'')}" placeholder="Deutsch" aria-label="Übersetzung"> <input id="pos" value="${esc(k?k.pos:'')}" placeholder="Wortart / Grammatik" aria-label="Wortart"></p><p>${mark(s,w)}</p>${speakUI(s)}${btn('say','Wort anhören',w)} ${btn('keep','Im Deck speichern')}</div>`}
+   h+=`<div class="box" id="insp"><div style="float:right">${btn('close','✕ Schließen')}</div><h3>${esc(w)}</h3><div id="form" aria-live="polite"></div><small>Grundform und Übersetzung kannst du anpassen.</small><p><input id="lem" value="${esc(k?k.lemma:w.toLowerCase())}" aria-label="Grundform"> <input id="tr" value="${esc(k?k.tr:'')}" placeholder="Deutsch" aria-label="Übersetzung"> <input id="pos" value="${esc(k?k.pos:'')}" placeholder="Wortart / Grammatik" aria-label="Wortart"></p><p>${mark(s,w)}</p>${speakUI(s)}${btn('say','Wort anhören',w)} ${btn('keep','Im Deck speichern')} ${btn('know',isKnown(w)?'Doch noch lernen':'✓ Kann ich schon')}</div>`}
   if(V.mode==='read'&&!c.quiz.length&&!cloze(c).length)h+=btn('finish','Kapitel abschließen');
   if(V.mode==='speak'){const ss=sents(c.text),i=V.s%ss.length;h+=ss.map((x,n)=>btn('sent',n+1,n,n===i)).join(' ')+`<div class="box"><p class="text">${esc(ss[i])}</p>${speakUI(ss[i])}</div>`}
   if(V.mode==='quiz'){V.q=V.q||(c.quiz.length?c.quiz:cloze(c)).map(q=>({...q,opts:[...q.a].sort(()=>Math.random()-.5)}));
    h+=V.q.map((q,n)=>`<div class="box"><p class="text">${esc(q.q)}</p>${btn('say','Vorlesen',q.q)}<details><summary>DE Hilfe</summary>${esc(q.de)}</details><p>${q.opts.map(o=>btn('ans',esc(o),n+'|'+o,q.pick===o)).join(' ')}</p>${q.pick?`<p class="${q.pick===q.a[0]?'g':'o'}">${q.pick===q.a[0]?'Richtig.':'Richtig wäre: '+esc(q.a[0])+'.'} ${esc(q.why)}</p>`:''}</div>`).join('')||'<p>Für dieses Kapitel ist der Text zu kurz für Fragen.</p>'}
   if(V.mode==='quiz'&&isDone(V.c))h+=`<p class="g">Kapitel geschafft.</p>`+btn('path','Weiter auf dem Pfad');
   if(V.mode==='hear'){const ss=sents(c.text),i=V.s%ss.length;h+=ss.map((x,n)=>btn('sent',n+1,n,n===i)).join(' ')+`<div class="box"><p>Hör zu und schreib den Satz mit.</p>${btn('say','🔊 Anhören',ss[i])} ${btn('slow','Langsam',ss[i])}<p><textarea id="dict" aria-label="Dein Satz"></textarea></p>${btn('check','Prüfen',ss[i])}<div id="out"></div></div>`}
-  if(V.mode==='cards'){const all=Object.entries(S.cards).filter(([k])=>k.startsWith(V.book+'|')),due=all.filter(([,k])=>srs(k).due<=Date.now());R=due[0];h+=btn('write','✍️ Schreibmodus','',V.write);
-   if(R&&V.write&&!V.flip){const k=R[1];h+=`<div class="box"><small>${due.length} fällig</small><h2>${esc(k.tr||'Welches Wort fehlt?')}</h2>${k.tr?'':'<p>'+esc(k.s.replace(k.word,'_____'))+'</p>'}<p><input id="ans" class="wide" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Wort in der Fremdsprache"></p>${btn('typed','Prüfen')}</div>`}
+  if(V.mode==='cards'){const all=Object.entries(S.cards).filter(([k])=>k.startsWith(V.book+'|')),due=all.filter(([,k])=>srs(k).due<=Date.now());R=due[0];h+=btn('write','✍️ Schreibmodus','',V.write&&!V.gap)+' '+btn('gap','🧩 Lückentext','',V.gap);
+   if(R&&V.write&&!V.flip){const k=R[1];h+=`<div class="box"><small>${due.length} fällig</small><h2>${esc(k.tr||'Welches Wort fehlt?')}</h2>${k.tr&&!V.gap?'':'<p>'+esc(k.s.replace(k.word,'_____'))+'</p>'}<p><input id="ans" class="wide" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Wort in der Fremdsprache"></p>${btn('typed','Prüfen')}</div>`}
    else if(R){const k=R[1];if(V.write)h+=`<p class="${V.typed===k.word.toLowerCase()?'g':'o'}">${V.typed===k.word.toLowerCase()?'Richtig!':'Noch nicht ganz. Deine Antwort: '+esc(V.typed||'')}</p>`;h+=`<div class="box"><small>${due.length} fällig</small><h2>${esc(k.word)}</h2>${speakUI(k.word)}`+(V.flip?`<p><b>${esc(k.tr||'(ohne Übersetzung)')}</b> <small>${esc(k.lemma+' '+k.pos)}</small></p><p>${mark(k.s,k.word)}</p>${speakUI(k.s)}${['Nochmal','Schwer','Gut','Leicht'].map((l,i)=>btn('rate',l,i+1)).join(' ')}`:btn('flip','Antwort zeigen'))+'</div>'}
    else h+=`<p>${all.length?'Gerade ist keine Karte fällig.':'Noch keine Vokabeln. Tippe beim Lesen auf ein Wort und speichere es.'}</p>`;
    if(!V.write)h+=`<input id="find" class="wide" placeholder="Karten durchsuchen">`+all.map(([id,k])=>`<div class="box item">${esc(k.word)}: ${esc(k.tr)} ${btn('del','Löschen',id)}</div>`).join('')}
@@ -154,7 +185,7 @@ function render(){
  $('#streak').textContent='🔥 '+streak();
  $('#ring').style.background=`conic-gradient(var(--ok) ${goal()*360}deg,var(--line) 0)`;$('#ring').setAttribute('aria-label','Tagesziel '+Math.round(goal()*100)+' %');
  if(V.jump){V.jump=false;$(`.w[data-s="${V.s}"]`)?.scrollIntoView({block:'center'})}
- if(V.word&&V.mode==='read')translate();
+ if(V.word&&V.mode==='read'){translate();forms()}
  if(V.tab==='path')$('.cur')?.scrollIntoView({block:'nearest'});
 }
 const dayKey=(back=0)=>{const d=new Date();d.setDate(d.getDate()-back);return d.toLocaleDateString('sv')};
@@ -179,7 +210,8 @@ function rate(q){act();const day=S.log[dayKey()];day.r=(day.r||0)+1;day.ok=(day.
  p.ef=Math.max(1.3,p.ef);p.t=Date.now();p.due=p.t+(q===1?30000:p.int*864e5);k.srs[who()]=p;V.flip=false;V.typed=null;save()}
 function merge(d){
  if(!Array.isArray(d.books)||!d.cards)throw 0;
- S.gone={...S.gone,...d.gone};
+ S.gone={...S.gone,...d.gone};S.bought={...S.bought,...d.bought};S.froze={...S.froze,...d.froze};
+ for(const[k,x]of Object.entries(d.known||{}))if(x.t>((S.known=S.known||{})[k]?.t||0))S.known[k]=x;
  for(const[k,t]of Object.entries(d.delc||{}))(S.delc=S.delc||{})[k]=Math.max(t,S.delc[k]||0);
  for(const[k,l]of Object.entries(d.log||{})){const m=(S.log=S.log||{})[k]||{c:0,k:0};S.log[k]={c:Math.max(m.c,l.c),k:m.k||l.k,r:Math.max(m.r||0,l.r||0),ok:Math.max(m.ok||0,l.ok||0)}}
  d.books.forEach(b=>{const m=S.books.find(x=>x.id===b.id);if(!m)S.books.push(b);else if((b.tt||0)>(m.tt||0))Object.assign(m,{title:b.title,ch:b.ch,tt:b.tt})});
@@ -206,6 +238,24 @@ async function tr(text,lang){const key=lang+'|'+text;if(found[key])return found[
 async function german(text,out){out.textContent='Übersetze …';const lang=book().lang.slice(0,2),t=text.replace(/\s+/g,' ');
  try{out.textContent=await tr(t,lang)}catch(e){out.textContent='Übersetzung nicht möglich: '+e.message}
  const l=document.createElement('a');l.href=`https://translate.google.com/?sl=${lang}&tl=de&op=translate&text=${encodeURIComponent(t)}`;l.target='_blank';l.rel='noopener';l.textContent='In Google Übersetzer prüfen';l.style.cssText='display:block;color:var(--sel)';out.append(l)}
+// Grundform aus dem englischen Wiktionary, Grammatikbegriffe ins Deutsche übertragen
+const POS={Verb:'Verb',Noun:'Nomen',Adjective:'Adjektiv',Adverb:'Adverb',Pronoun:'Pronomen',Preposition:'Präposition',Conjunction:'Konjunktion',Article:'Artikel',Determiner:'Begleiter',Participle:'Partizip','Proper noun':'Eigenname',Interjection:'Ausruf',Numeral:'Zahlwort'};
+const TERMS=[['inflection of','Form von'],['first[- ]person','1. Person'],['second[- ]person','2. Person'],['third[- ]person','3. Person'],['past historic','Passé simple'],['past participle','Partizip Perfekt'],['present participle','Partizip Präsens'],['participle','Partizip'],['imperfect','Imperfekt'],['preterite','Präteritum'],['simple past','Vergangenheit'],['present','Präsens'],['future','Futur'],['conditional','Konditional'],['subjunctive','Konjunktiv'],['imperative','Imperativ'],['indicative','Indikativ'],['singular','Singular'],['plural','Plural'],['feminine','weiblich'],['masculine','männlich'],['and','und'],['of','von']];
+const german_=t=>TERMS.reduce((s,[a,b])=>s.replace(new RegExp('\\b'+a+'\\b','gi'),b),t);
+const looked={};
+async function lookup(word,lang){const key=lang+'|'+word;if(looked[key])return looked[key];
+ const get=w=>limit(fetch('https://en.wiktionary.org/api/rest_v1/page/definition/'+encodeURIComponent(w)),8000);
+ let r=await get(word.toLowerCase());if(r.status===404)r=await get(word);if(r.status===404)return[];if(!r.ok)throw Error(r.status);
+ const out=[];for(const e of (await r.json())[lang]||[])for(const d of e.definitions){const doc=new DOMParser().parseFromString(d.definition,'text/html'),link=doc.querySelector('.form-of-definition-link');
+  const x={lemma:link?link.textContent.trim():word.toLowerCase(),pos:POS[e.partOfSpeech]||e.partOfSpeech,form:link?german_(doc.body.textContent.replace(/\s+/g,' ').trim().replace(/[:.]$/,'')):''};
+  if(!out.some(o=>o.lemma===x.lemma&&o.pos===x.pos&&(!x.form||o.form)))out.push(x)}
+ out.sort((a,b)=>!!b.form-!!a.form);return looked[key]=out.slice(0,3)}
+async function forms(){const box=$('#form'),word=V.word,lem=$('#lem'),pos=$('#pos');if(!box||/\s/.test(word))return;const lang=book().lang.slice(0,2);box.textContent='Suche Grundform …';
+ try{const list=await lookup(word.replace(/^\p{L}{1,2}['’]/u,''),lang);if(!list.length){box.textContent='Keine Grundform gefunden.';return}
+  const x=list[0];if(lem.value===word.toLowerCase())lem.value=x.lemma;if(!pos.value)pos.value=[x.pos,x.form].filter(Boolean).join(', ');
+  box.innerHTML=list.map(o=>`<p>Grundform: <b>${esc(o.lemma)}</b> <small>(${esc(o.pos)})</small>${o.form?'<br><small>'+esc(o.form)+'</small>':''}</p>`).join('');
+  if(x.form){const meaning=await tr(x.lemma,lang);box.insertAdjacentHTML('beforeend',`<p>${esc(x.lemma)} = ${esc(meaning)}</p>`)}
+ }catch(e){if(box.textContent==='Suche Grundform …')box.textContent='Grundform gerade nicht abrufbar.'}}
 async function translate(){const el=$('#tr');if(!el||el.value)return;el.placeholder='Übersetze …';
  try{const t=await tr(V.word.toLowerCase(),book().lang.slice(0,2));if(!el.value)el.value=t}catch(e){el.placeholder='Bitte selbst eintragen'}}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!el)return;const{a,v}=el.dataset;
@@ -218,6 +268,9 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  if(a==='de')return german(v,el.parentNode.nextElementSibling);
  if(a==='close'){V.word=null;return render()}
  if(a==='anki')return anki();
+ if(a==='play')return play();
+ if(a==='para'){const out=el.nextElementSibling;return out.textContent?out.textContent='':german(el.dataset.v,out)}
+ if(a==='suggest')return suggest();
  if(a==='self')return el.parentNode.textContent=v?'Gut gemacht.':'Hör noch einmal hin und wiederhole.';
  if(a==='export'){const u=URL.createObjectURL(new Blob([payload()],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='polyglot-backup.json';l.click();return}
  if(a==='tab')V={tab:v};
@@ -237,7 +290,10 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-a]');if(!
  if(a==='word'&&V.phrase){const s=+el.dataset.s,j=+el.dataset.j;if(V.start?.s!==s){V.start={s,j};el.classList.add('sel');return}
   const parts=sents(chap().text)[s].split(/(\p{L}+(?:['’]\p{L}+)*)/u);V.word=parts.slice(Math.min(j,V.start.j),Math.max(j,V.start.j)+1).join('').replace(/\s+/g,' ');V.s=s;V.start=null}
  else if(a==='word'){V.word=v;V.s=+el.dataset.s;(S.mark=S.mark||{})[V.book]={c:V.c,s:V.s}}
- if(a==='write'){V.write=!V.write;V.flip=false}
+ if(a==='write'){V.write=V.gap||!V.write;V.gap=V.flip=false}
+ if(a==='gap'){V.gap=V.write=!V.gap;V.flip=false}
+ if(a==='know')(S.known=S.known||{})[wordKey(V.word)]={v:isKnown(V.word)?0:1,t:Date.now()};
+ if(a==='freeze'){if(spare()<200)return alert('Dafür fehlen dir noch XP.');(S.bought=S.bought||{})[Date.now()]=1}
  if(a==='typed'){V.typed=$('#ans').value.trim().toLowerCase();V.flip=true}
  if(a==='delbook'){(S.gone=S.gone||{})[V.book]=1;purge();V={tab:'lib'}}
  if(a==='resume'){const m=S.mark[V.book];V={tab:'book',book:V.book,c:m.c,s:m.s,mode:'read',jump:true}}
@@ -259,6 +315,7 @@ document.addEventListener('change',async e=>{const t=e.target,f=t.files&&t.files
  if(t.id==='c'){V.c=+t.value;V.s=0;V.word=V.q=V.flip=null;render()}
  if(t.id==='goal'){S.goal=Math.max(1,+t.value||10);save();render()}
  if(t.id==='mail'){S.mail=t.value.trim();save()}
+ if(t.id==='rate'){S.rate=+t.value;save()}
  if(t.id==='name'){S.name=t.value.trim();save();render()}
  if(t.id==='f'&&f)readFile();
  if(t.id==='j'&&f){try{merge(JSON.parse(await f.text()));save();alert('Abgleich abgeschlossen.')}catch(x){alert('Das ist keine gültige Polyglot-Datei.')}render()}});
@@ -284,7 +341,7 @@ async function readFile(){const f=$('#f').files[0],out=$('#x'),stat=$('#stat');i
   for(let n=from;n<=to;n++){const pg=await doc.getPage(n),ocr=$('#ocr').checked;if(ocr)stat.textContent=`OCR: Seite ${n} von ${to} …`;const c=ocr?null:await pg.getTextContent(),t=ocr?await scan(pg):c.items.map(i=>i.str+(i.hasEOL?'\n':'')).join('').replace(/-\n(?=\p{Ll})/gu,'').trim();if(t)found=true;s+=`--- Seite ${n} ---\n${t}\n`}
   out.value=found?s:'';stat.textContent=found?`Seiten ${from} bis ${to} von ${doc.numPages} gelesen.`:'Kein Text gefunden. Vermutlich ist das PDF eingescannt (nur Bilder).'
  }catch(e){stat.textContent='Datei konnte nicht gelesen werden: '+e.message}}
-const payload=()=>JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log,delc:S.delc});
+const payload=()=>JSON.stringify({books:S.books,cards:S.cards,done:S.done,days:S.days,gone:S.gone,log:S.log,delc:S.delc,known:S.known,bought:S.bought,froze:S.froze});
 let token=null,busy=false,again=false,synced='',timer;
 try{token=JSON.parse(localStorage.getItem('polyglot-token'))}catch(e){}
 const online_=()=>token&&token.exp>Date.now();
